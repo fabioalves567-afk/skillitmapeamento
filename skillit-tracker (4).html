@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>VW Skillit Tracker — Rastreabilidade de Retrabalho</title>
+
+<!-- Firebase (Firestore) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<style>
+:root{
+  --vw-blue-dark:#001e50;
+  --vw-blue:#0040c1;
+  --gray:#1a1a2e;
+  --green:#00c853;
+  --yellow:#ffd600;
+  --orange:#ff6d00;
+  --red:#d50000;
+  --bg:#f2f4f8;
+  --card-bg:#ffffff;
+  --text:#1a1a2e;
+  --text-soft:#5a6072;
+  --border:#e2e6ee;
+  --radius:10px;
+}
+[data-theme="dark"]{
+  --bg:#0c1220;
+  --card-bg:#141c2e;
+  --text:#eef1f8;
+  --text-soft:#94a0bd;
+  --border:#232d45;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+body{
+  font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  transition:background .25s, color .25s;
+  padding-bottom:70px;
+}
+header.app-header{
+  background:linear-gradient(135deg, var(--vw-blue-dark), var(--vw-blue));
+  color:#fff;
+  padding:16px 18px;
+  border-radius:0 0 var(--radius) var(--radius);
+  position:sticky; top:0; z-index:50;
+  box-shadow:0 4px 14px rgba(0,0,0,.15);
+}
+.app-header .top-row{display:flex; justify-content:space-between; align-items:flex-start; gap:10px;}
+.app-header h1{font-size:17px; font-weight:700; letter-spacing:.3px;}
+.app-header .sub{font-size:11px; opacity:.85; margin-top:2px;}
+.header-meta{display:flex; gap:10px; align-items:center; font-size:11px; margin-top:8px; flex-wrap:wrap;}
+.pill{background:rgba(255,255,255,.15); padding:4px 10px; border-radius:20px; font-weight:600;}
+.icon-btn{
+  background:rgba(255,255,255,.15); border:none; color:#fff; width:34px; height:34px;
+  border-radius:50%; font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center;
+}
+.icon-btn:active{background:rgba(255,255,255,.3);}
+
+nav.tabs{
+  display:flex; overflow-x:auto; gap:6px; padding:10px 12px; background:var(--card-bg);
+  border-bottom:1px solid var(--border); position:sticky; top:78px; z-index:40;
+}
+nav.tabs button{
+  border:none; background:var(--bg); color:var(--text-soft); padding:9px 14px; border-radius:20px;
+  font-size:12.5px; font-weight:600; white-space:nowrap; cursor:pointer;
+}
+nav.tabs button.active{background:var(--vw-blue); color:#fff;}
+
+main{padding:14px;}
+.view{display:none;}
+.view.active{display:block; animation:fadeIn .25s ease;}
+@keyframes fadeIn{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+
+.card{
+  background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius);
+  padding:14px; margin-bottom:12px; box-shadow:0 1px 4px rgba(0,0,0,.04);
+}
+.card h2{font-size:14px; margin-bottom:10px; display:flex; align-items:center; gap:6px;}
+.card h2 .cnt{margin-left:auto; font-size:11px; color:var(--text-soft); font-weight:500;}
+
+.kpi-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:12px;}
+@media(min-width:680px){.kpi-grid{grid-template-columns:repeat(3,1fr);}}
+.kpi{
+  background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius);
+  padding:12px; text-align:left; position:relative; overflow:hidden;
+}
+.kpi .label{font-size:10.5px; color:var(--text-soft); font-weight:600; text-transform:uppercase; letter-spacing:.4px;}
+.kpi .value{font-size:22px; font-weight:800; margin-top:4px;}
+.kpi .value.small{font-size:15px;}
+.kpi .bar{position:absolute; left:0; top:0; bottom:0; width:4px;}
+.kpi.b-blue .bar{background:var(--vw-blue);}
+.kpi.b-red .bar{background:var(--red);}
+.kpi.b-orange .bar{background:var(--orange);}
+.kpi.b-green .bar{background:var(--green);}
+
+label{display:block; font-size:12px; font-weight:600; color:var(--text-soft); margin:10px 0 4px;}
+input, select, textarea{
+  width:100%; padding:10px; border-radius:8px; border:1px solid var(--border);
+  background:var(--bg); color:var(--text); font-size:14px; font-family:inherit;
+}
+textarea{resize:vertical; min-height:60px;}
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  padding:11px 16px; border:none; border-radius:8px; font-size:13.5px; font-weight:700;
+  cursor:pointer; width:100%; margin-top:12px;
+}
+.btn-primary{background:var(--vw-blue); color:#fff;}
+.btn-dark{background:var(--gray); color:#fff;}
+.btn-outline{background:transparent; color:var(--vw-blue); border:1.5px solid var(--vw-blue);}
+.btn-sm{width:auto; padding:7px 12px; font-size:12px; margin-top:0;}
+.row{display:flex; gap:8px;}
+.row > *{flex:1;}
+.chip-group{display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;}
+.chip{
+  padding:7px 12px; border-radius:20px; border:1.5px solid var(--border); background:var(--bg);
+  font-size:12.5px; font-weight:600; cursor:pointer; color:var(--text);
+}
+.chip.active{background:var(--vw-blue); border-color:var(--vw-blue); color:#fff;}
+
+table{width:100%; border-collapse:collapse; font-size:12.5px;}
+th,td{padding:8px 6px; text-align:left; border-bottom:1px solid var(--border);}
+th{color:var(--text-soft); font-size:10.5px; text-transform:uppercase;}
+
+.heatmap-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); gap:8px;}
+.heat-cell{
+  aspect-ratio:1; border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  font-weight:800; font-size:13px; cursor:pointer; color:#fff; border:2px solid rgba(255,255,255,.4);
+}
+.heat-cell .n{font-size:10px; font-weight:600; opacity:.9;}
+.heat-green{background:var(--green);}
+.heat-yellow{background:var(--yellow); color:#1a1a2e;}
+.heat-orange{background:var(--orange);}
+.heat-red{background:var(--red);}
+
+.legend{display:flex; gap:12px; font-size:11px; margin-top:10px; flex-wrap:wrap; color:var(--text-soft);}
+.legend span{display:inline-flex; align-items:center; gap:4px;}
+.dot{width:10px; height:10px; border-radius:50%; display:inline-block;}
+
+.modal-overlay{
+  display:none; position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:100;
+  align-items:flex-end; justify-content:center;
+}
+.modal-overlay.open{display:flex;}
+.modal{
+  background:var(--card-bg); width:100%; max-width:520px; border-radius:16px 16px 0 0;
+  padding:18px; max-height:85vh; overflow-y:auto;
+}
+@media(min-width:680px){.modal-overlay{align-items:center;} .modal{border-radius:16px;}}
+.modal-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;}
+.modal-head h3{font-size:16px;}
+.close-x{background:none; border:none; font-size:20px; cursor:pointer; color:var(--text-soft);}
+
+.toast{
+  position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
+  background:var(--gray); color:#fff; padding:11px 20px; border-radius:20px; font-size:13px;
+  z-index:200; opacity:0; transition:opacity .25s; pointer-events:none; font-weight:600;
+}
+.toast.show{opacity:1;}
+
+.list-item{
+  display:flex; justify-content:space-between; align-items:center; padding:9px 0; border-bottom:1px solid var(--border);
+}
+.list-item:last-child{border-bottom:none;}
+.badge{padding:3px 9px; border-radius:12px; font-size:10.5px; font-weight:700; color:#fff;}
+.b-green{background:var(--green);} .b-yellow{background:var(--yellow); color:#1a1a2e;}
+.b-orange{background:var(--orange);} .b-red{background:var(--red);}
+
+.mini-del{background:none; border:none; color:var(--red); font-size:16px; cursor:pointer; padding:0 6px;}
+.empty-state{text-align:center; padding:24px 10px; color:var(--text-soft); font-size:13px;}
+canvas.chart{width:100%; height:180px;}
+.filters-row{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+.top-list li{display:flex; justify-content:space-between; padding:6px 0; font-size:12.5px; border-bottom:1px dashed var(--border);}
+.top-list li span:last-child{font-weight:700;}
+</style>
+</head>
+<body data-theme="light">
+
+<header class="app-header">
+  <div class="top-row">
+    <div>
+      <h1>VW Skillit Tracker</h1>
+      <div class="sub">Rastreabilidade de Retrabalho — Fahrwerk</div>
+    </div>
+    <button class="icon-btn" id="themeToggle" title="Alternar tema">🌙</button>
+  </div>
+  <div class="header-meta">
+    <span class="pill" id="turnoAtual">Turno —</span>
+    <span class="pill" id="dataHoraAtual">--/--/---- --:--</span>
+    <button class="pill" id="btnAbrirPresenca" style="border:none; cursor:pointer; font-family:inherit;">👥 Equipe</button>
+    <span class="pill" id="firebaseStatus">🔄 Conectando...</span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button data-view="dashboard" class="active">📊 Dashboard</button>
+  <button data-view="registrar">➕ Registrar</button>
+  <button data-view="heatmap">🗺️ Heat Map</button>
+  <button data-view="pesquisar">🔍 Pesquisar</button>
+  <button data-view="cadastros">⚙️ Cadastros</button>
+  <button data-view="relatorios">📄 Relatórios</button>
+</nav>
+
+<main>
+
+<!-- DASHBOARD -->
+<section class="view active" id="view-dashboard">
+  <div class="kpi-grid">
+    <div class="kpi b-blue"><div class="bar"></div><div class="label">Retrabalhos hoje</div><div class="value" id="kpiHoje">0</div></div>
+    <div class="kpi b-blue"><div class="bar"></div><div class="label">Retrabalhos semana</div><div class="value" id="kpiSemana">0</div></div>
+    <div class="kpi b-red"><div class="bar"></div><div class="label">Skillit mais crítica</div><div class="value small" id="kpiSkillitCritica">—</div></div>
+    <div class="kpi b-red"><div class="bar"></div><div class="label">Elefante mais crítico</div><div class="value small" id="kpiElefanteCritico">—</div></div>
+    <div class="kpi b-orange"><div class="bar"></div><div class="label">Componente crítico</div><div class="value small" id="kpiComponenteCritico">—</div></div>
+    <div class="kpi b-orange"><div class="bar"></div><div class="label">Lado mais afetado</div><div class="value small" id="kpiLadoCritico">—</div></div>
+    <div class="kpi b-green"><div class="bar"></div><div class="label">Última ocorrência</div><div class="value small" id="kpiUltima">—</div></div>
+  </div>
+
+  <div class="card">
+    <h2>🤖 Análise Automática</h2>
+    <div id="analiseAuto" style="font-size:13px; line-height:1.6; color:var(--text-soft);"></div>
+  </div>
+
+  <div class="card">
+    <h2>Retrabalhos por Skillit</h2>
+    <canvas class="chart" id="chartSkillit"></canvas>
+  </div>
+  <div class="card">
+    <h2>Retrabalhos por Elefante</h2>
+    <canvas class="chart" id="chartElefante"></canvas>
+  </div>
+  <div class="card">
+    <h2>Retrabalhos por Componente</h2>
+    <canvas class="chart" id="chartComponente"></canvas>
+  </div>
+  <div class="card">
+    <h2>Retrabalhos por Lado</h2>
+    <canvas class="chart" id="chartLado"></canvas>
+  </div>
+  <div class="card">
+    <h2>Tipos de Defeitos</h2>
+    <canvas class="chart" id="chartDefeito"></canvas>
+  </div>
+  <div class="card">
+    <h2>Ocorrências por Turno</h2>
+    <canvas class="chart" id="chartTurno"></canvas>
+  </div>
+  <div class="card">
+    <h2>Ocorrências por Dia (últimos 14)</h2>
+    <canvas class="chart" id="chartDia"></canvas>
+  </div>
+
+  <div class="card">
+    <h2>🏆 Top 10 Skillits</h2>
+    <ul class="top-list" id="top10Skillit"></ul>
+  </div>
+  <div class="card">
+    <h2>🏆 Top 10 Elefantes</h2>
+    <ul class="top-list" id="top10Elefante"></ul>
+  </div>
+  <div class="card">
+    <h2>🏆 Top 10 Defeitos</h2>
+    <ul class="top-list" id="top10Defeito"></ul>
+  </div>
+  <div class="card">
+    <h2>🏆 Top 10 Componentes</h2>
+    <ul class="top-list" id="top10Componente"></ul>
+  </div>
+</section>
+
+<!-- REGISTRAR -->
+<section class="view" id="view-registrar">
+  <div class="card">
+    <h2>➕ Registro de Retrabalho</h2>
+    <label>OPRE</label>
+    <input type="text" id="inpOpre" inputmode="numeric" placeholder="Número da OPRE">
+
+    <div class="row">
+      <div>
+        <label>Placa</label>
+        <select id="selPlaca"><option value="">Selecione</option></select>
+      </div>
+      <div>
+        <label>Modelo</label>
+        <div class="chip-group" id="chipModelo">
+          <button type="button" class="chip" data-modelo="Polo">Polo</button>
+          <button type="button" class="chip" data-modelo="Tera">Tera</button>
+        </div>
+      </div>
+    </div>
+
+    <label>Componente</label>
+    <div class="chip-group" id="chipComponentes"></div>
+
+    <label>Lado</label>
+    <div class="chip-group" id="chipLados"></div>
+
+    <label>Tipo de Defeito</label>
+    <div class="chip-group" id="chipDefeitos"></div>
+
+    <label>Observações</label>
+    <textarea id="inpObs" placeholder="Opcional"></textarea>
+
+    <div class="row" style="margin-top:14px;">
+      <div class="card" style="background:var(--bg); margin:0;">
+        <div style="font-size:12px; color:var(--text-soft); font-weight:700;">SKILLIT CALCULADA</div>
+        <div style="font-size:22px; font-weight:800; margin-top:4px;" id="skillitPreview">—</div>
+      </div>
+      <div class="card" style="background:var(--bg); margin:0;">
+        <div style="font-size:12px; color:var(--text-soft); font-weight:700;">ELEFANTE CALCULADO</div>
+        <div style="font-size:22px; font-weight:800; margin-top:4px;" id="elefantePreview">—</div>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" id="btnSalvarRetrabalho">💾 Salvar Retrabalho</button>
+  </div>
+
+  <div class="card">
+    <h2>🕓 Últimos Registros <span class="cnt" id="ultimosCnt"></span></h2>
+    <div id="ultimosRegistros"></div>
+  </div>
+</section>
+
+<!-- HEATMAP -->
+<section class="view" id="view-heatmap">
+  <div class="card">
+    <h2 id="heatmapTitulo">🗺️ Mapa de Calor das Skillits</h2>
+    <div class="chip-group" style="margin-bottom:10px;">
+      <button type="button" class="chip active" id="chipHeatSkillit">Skillit</button>
+      <button type="button" class="chip" id="chipHeatElefante">Elefante</button>
+    </div>
+    <div class="heatmap-grid" id="heatmapGrid"></div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--green)"></i> Sem ocorrência</span>
+      <span><i class="dot" style="background:var(--yellow)"></i> Poucas</span>
+      <span><i class="dot" style="background:var(--orange)"></i> Muitas</span>
+      <span><i class="dot" style="background:var(--red)"></i> Crítica</span>
+    </div>
+  </div>
+</section>
+
+<!-- PESQUISAR -->
+<section class="view" id="view-pesquisar">
+  <div class="card">
+    <h2>🔍 Pesquisar OPRE</h2>
+    <input type="text" id="inpPesquisaOpre" inputmode="numeric" placeholder="Digite a OPRE">
+    <button class="btn btn-primary" id="btnPesquisar">Pesquisar</button>
+    <div id="resultadoPesquisa" style="margin-top:12px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>Filtros de Período/Setor</h2>
+    <div class="filters-row">
+      <div><label>Data início</label><input type="date" id="fltInicio"></div>
+      <div><label>Data fim</label><input type="date" id="fltFim"></div>
+      <div><label>Turno</label>
+        <select id="fltTurno"><option value="">Todos</option><option>1º Turno</option><option>2º Turno</option><option>Fora de Turno</option></select>
+      </div>
+      <div><label>Skillit</label><select id="fltSkillit"><option value="">Todas</option></select></div>
+    </div>
+    <button class="btn btn-outline" id="btnAplicarFiltro">Aplicar Filtros</button>
+    <div id="resultadoFiltro" style="margin-top:12px;"></div>
+  </div>
+</section>
+
+<!-- CADASTROS -->
+<section class="view" id="view-cadastros">
+  <div class="card">
+    <h2>🔢 Sequência das Skillits <span class="cnt" id="cntSkillits"></span></h2>
+    <div class="row">
+      <input type="text" id="inpNovaPosicao" placeholder="Posição na linha" inputmode="numeric">
+      <input type="text" id="inpNovaSkillit" placeholder="Skillit física">
+    </div>
+    <button class="btn btn-primary btn-sm" id="btnAddSkillit" style="width:100%; margin-top:8px;">Adicionar / Atualizar</button>
+    <div id="listaSkillits" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>🐘 Sequência dos Elefantes <span class="cnt" id="cntElefantes"></span></h2>
+    <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">Suporte que transporta a carroceria pela linha de montagem.</p>
+
+    <label>Gerar sequência automática (001, 002, 003...)</label>
+    <div class="row">
+      <input type="number" id="inpQtdElefantes" min="1" placeholder="Quantidade total (ex: 310)">
+      <button class="btn btn-outline btn-sm" id="btnGerarElefantes">Gerar</button>
+    </div>
+    <p style="font-size:11px; color:var(--text-soft); margin:4px 0 12px;">
+      Gera as posições 1 até a quantidade informada, com o número do elefante igual à posição (001, 002... até o total), substituindo a sequência atual.
+    </p>
+
+    <label>Ou cadastrar/editar manualmente</label>
+    <div class="row">
+      <input type="text" id="inpNovaPosicaoElefante" placeholder="Posição na linha" inputmode="numeric">
+      <input type="text" id="inpNovoElefante" placeholder="Nº do elefante">
+    </div>
+    <button class="btn btn-primary btn-sm" id="btnAddElefante" style="width:100%; margin-top:8px;">Adicionar / Atualizar</button>
+    <div id="listaElefantes" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>🔄 Calibração de OPRE Pulada</h2>
+    <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">
+      Quando uma OPRE não existir e o número for pulado na linha, informe uma OPRE conhecida do dia e a Skillit/Elefante reais que ela correspondeu. O cálculo passa a usar esse ponto como referência.
+    </p>
+    <label>OPRE conhecida</label>
+    <input type="text" id="inpCalibOpre" inputmode="numeric" placeholder="Ex: 4587">
+    <label>Skillit correspondente</label>
+    <select id="selCalibSkillit"></select>
+    <label>Elefante correspondente</label>
+    <select id="selCalibElefante"></select>
+    <button class="btn btn-primary btn-sm" id="btnSalvarCalibracao" style="width:100%; margin-top:8px;">Salvar calibração</button>
+    <div id="calibracaoAtual" style="margin-top:10px; font-size:12.5px; color:var(--text-soft);"></div>
+  </div>
+
+  <div class="card">
+    <h2>🔧 Componentes <span class="cnt" id="cntComponentes"></span></h2>
+    <div class="row">
+      <input type="text" id="inpNovoComponente" placeholder="Nome do componente">
+      <button class="btn btn-primary btn-sm" id="btnAddComponente">Adicionar</button>
+    </div>
+    <div id="listaComponentes" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>↔️ Lados por Componente</h2>
+    <label>Componente</label>
+    <select id="selComponenteLado"></select>
+    <div class="row" style="margin-top:8px;">
+      <input type="text" id="inpNovoLado" placeholder="Nome do lado (ex: Direito)">
+      <button class="btn btn-primary btn-sm" id="btnAddLado">Adicionar</button>
+    </div>
+    <div id="listaLados" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>⚠️ Tipos de Defeito <span class="cnt" id="cntDefeitos"></span></h2>
+    <div class="row">
+      <input type="text" id="inpNovoDefeito" placeholder="Nome do defeito">
+      <button class="btn btn-primary btn-sm" id="btnAddDefeito">Adicionar</button>
+    </div>
+    <div id="listaDefeitos" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>🔔 Alerta de Skillit Crítica</h2>
+    <label>Disparar alerta quando uma Skillit atingir (nº de retrabalhos no dia)</label>
+    <input type="number" id="inpLimiteAlerta" min="1" value="5">
+    <button class="btn btn-outline" id="btnSalvarLimite">Salvar limite</button>
+  </div>
+</section>
+
+<!-- RELATORIOS -->
+<section class="view" id="view-relatorios">
+  <div class="card">
+    <h2>📄 Exportar Relatório</h2>
+    <p style="font-size:12.5px; color:var(--text-soft); margin-bottom:10px;">
+      Exporta os retrabalhos filtrados na aba Pesquisar (ou todos, se nenhum filtro aplicado).
+    </p>
+    <button class="btn btn-dark" id="btnExportCsv">⬇️ Exportar CSV</button>
+    <button class="btn btn-outline" id="btnImprimir">🖨️ Imprimir</button>
+  </div>
+
+  <div class="card">
+    <h2>📋 Todos os Registros <span class="cnt" id="cntTodos"></span></h2>
+    <div style="overflow-x:auto;">
+      <table id="tabelaTodos">
+        <thead><tr><th>OPRE</th><th>Skillit</th><th>Elefante</th><th>Modelo</th><th>Placa</th><th>Comp.</th><th>Lado</th><th>Defeito</th><th>Data</th><th>Turno</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- MODAL SKILLIT DETAIL -->
+<div class="modal-overlay" id="modalSkillit">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="modalSkillitTitle">Skillit</h3>
+      <button class="close-x" data-close="modalSkillit">✕</button>
+    </div>
+    <div id="modalSkillitBody"></div>
+  </div>
+</div>
+
+<!-- MODAL PRESENÇA / EQUIPE -->
+<div class="modal-overlay" id="modalPresenca">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>👥 Quem está usando</h3>
+      <button class="close-x" data-close="modalPresenca">✕</button>
+    </div>
+    <div id="listaPresenca"></div>
+    <div class="row" style="margin-top:10px;">
+      <button class="btn btn-outline btn-sm" id="btnAtualizarPresenca" style="flex:1;">🔄 Atualizar agora</button>
+      <button class="btn btn-outline btn-sm" id="btnGerenciarPessoas" style="flex:1;">⚙️ Gerenciar pessoas</button>
+    </div>
+    <div id="painelGerenciarPessoas" style="display:none; margin-top:14px; border-top:1px solid var(--border); padding-top:12px;">
+      <label>Meu nome (identifica este dispositivo)</label>
+      <select id="selMeuNome"><option value="">Selecione...</option></select>
+
+      <label>Adicionar nova pessoa</label>
+      <div class="row">
+        <input type="text" id="inpNovaPessoa" placeholder="Nome">
+        <select id="selNovaPessoaPapel">
+          <option value="Monitor(a)">Monitor(a)</option>
+          <option value="Líder">Líder</option>
+          <option value="Manutenção">Manutenção</option>
+          <option value="Supervisor(a)">Supervisor(a)</option>
+          <option value="Gerente">Gerente</option>
+        </select>
+      </div>
+      <button class="btn btn-primary btn-sm" id="btnAddPessoa" style="width:100%; margin-top:8px;">Adicionar</button>
+      <div id="listaPessoasCadastro" style="margin-top:8px;"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   VW SKILLIT TRACKER — estado global e configuração
+   ========================================================= */
+
+// ⚠️ Preencha com as credenciais do seu projeto Firebase (Firestore).
+// Crie o projeto em https://console.firebase.google.com, ative o Firestore
+// e cole aqui a config gerada em "Configurações do projeto > Seus apps".
+const firebaseConfig = {
+  apiKey: "AIzaSyAJCgFSVEPTyydDAMc5QbBPnSBq2cWohHc",
+  authDomain: "fahrwerk-smartflow.firebaseapp.com",
+  projectId: "fahrwerk-smartflow",
+  storageBucket: "fahrwerk-smartflow.firebasestorage.app",
+  messagingSenderId: "1084077814941",
+  appId: "1:1084077814941:web:65242c953608de5ddad074"
+};
+
+let db = null;
+let firestoreReady = false;
+
+const STORAGE_KEY = "skillit_tracker_v1";
+
+const state = {
+  skillits: [],      // [{posicao, skillit}]
+  elefantes: [],     // [{posicao, elefante}]  — suporte que transporta a carroceria pela linha
+  componentes: [],   // [{nome, lados:[...]}]
+  defeitos: [],      // [nome]
+  retrabalhos: [],   // [{opre, skillit, elefante, componente, lado, defeito, obs, data, hora, turno, seq, ts}]
+  limiteAlerta: 5,
+  filtroAtivo: null,
+  heatmapModo: "skillit", // "skillit" | "elefante"
+  calibracao: { opre: null, skillit: null, elefante: null }, // ponto de referência quando uma OPRE é pulada
+  pessoas: [],     // [{nome, papel}] — equipe cadastrada (papel: Monitor/Líder/Manutenção/Supervisor/Gerente), mostrada no painel de presença
+  presenca: {}     // {nome: {nome, ts}} — heartbeat de quem está online, via Firestore
+};
+
+// seed padrão (usado apenas se não houver nada salvo ainda)
+function seedPadrao(){
+  if(state.skillits.length === 0){
+    for(let i=1;i<=22;i++) state.skillits.push({posicao:i, skillit:String(i).padStart(2,"0")});
+  }
+  if(state.elefantes.length === 0){
+    for(let i=1;i<=310;i++) state.elefantes.push({posicao:i, elefante:String(i).padStart(3,"0")});
+  }
+  if(state.pessoas.length === 0){
+    state.pessoas = [
+      {nome:"Fabio", papel:"Monitor(a)"},
+      {nome:"Fernando", papel:"Monitor(a)"},
+      {nome:"Marcelo", papel:"Líder"},
+      {nome:"Juliana", papel:"Monitor(a)"}
+    ];
+  }
+  if(state.componentes.length === 0){
+    state.componentes = [
+      {nome:"Motor", lados:["Direito","Esquerdo"]},
+      {nome:"Eixo Traseiro", lados:["Direito","Esquerdo"]},
+      {nome:"Escapamento", lados:["Central","Dianteiro","Traseiro"]},
+      {nome:"Tanque de Combustível", lados:["Direito","Esquerdo","Central"]},
+      {nome:"Alavanca de Mudanças", lados:["Central"]}
+    ];
+  }
+  if(state.defeitos.length === 0){
+    state.defeitos = ["Parafuso travado","Porca travada","Fora de furação","Rosca danificada","Peça desalinhada","Componente empenado","Furo deslocado","Outro"];
+  }
+}
+
+/* =========================================================
+   PERSISTÊNCIA — Firestore com fallback localStorage
+   ========================================================= */
+function localSave(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+function localLoad(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(raw){
+    try{
+      const parsed = JSON.parse(raw);
+      Object.assign(state, parsed);
+    }catch(e){ console.error("Erro ao carregar localStorage", e); }
+  }
+}
+
+function initFirebase(){
+  try{
+    if(firebaseConfig.apiKey === "SUA_API_KEY"){
+      document.getElementById("firebaseStatus").textContent = "⚪ Modo local (sem Firebase)";
+      firestoreReady = false;
+      return;
+    }
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+    firestoreReady = true;
+    document.getElementById("firebaseStatus").textContent = "🟢 Firestore conectado";
+    attachRealtimeListeners();
+  }catch(e){
+    console.error("Erro Firebase", e);
+    document.getElementById("firebaseStatus").textContent = "🔴 Erro Firebase (modo local)";
+    firestoreReady = false;
+  }
+}
+
+function attachRealtimeListeners(){
+  const collections = ["skillits","componentes","defeitos","retrabalhos","configuracoes"];
+  db.collection("configuracoes").doc("geral").onSnapshot(doc=>{
+    if(doc.exists){
+      const d = doc.data();
+      if(d.skillits) state.skillits = d.skillits;
+      if(d.elefantes) state.elefantes = d.elefantes;
+      if(d.componentes) state.componentes = d.componentes;
+      if(d.defeitos) state.defeitos = d.defeitos;
+      if(d.limiteAlerta) state.limiteAlerta = d.limiteAlerta;
+      if(d.calibracao) state.calibracao = d.calibracao;
+      if(d.pessoas) state.pessoas = d.pessoas;
+      renderAll();
+    }
+  });
+  db.collection("presenca").onSnapshot(snap=>{
+    state.presenca = {};
+    snap.docs.forEach(doc=>{ state.presenca[doc.id] = doc.data(); });
+    renderPresenca();
+  });
+  db.collection("retrabalhos").orderBy("ts","desc").limit(2000).onSnapshot(snap=>{
+    state.retrabalhos = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    renderAll();
+  });
+}
+
+function persistConfig(){
+  localSave();
+  if(firestoreReady){
+    db.collection("configuracoes").doc("geral").set({
+      skillits: state.skillits,
+      elefantes: state.elefantes,
+      componentes: state.componentes,
+      defeitos: state.defeitos,
+      limiteAlerta: state.limiteAlerta,
+      calibracao: state.calibracao,
+      pessoas: state.pessoas
+    }, {merge:true}).catch(e=>console.error(e));
+  }else{
+    renderAll();
+  }
+}
+
+function persistRetrabalho(registro){
+  localSave();
+  if(firestoreReady){
+    db.collection("retrabalhos").add(registro).catch(e=>console.error(e));
+  }else{
+    state.retrabalhos.unshift(registro);
+    renderAll();
+  }
+}
+
+/* =========================================================
+   CÁLCULO DA SKILLIT / ELEFANTE — função isolada, sem valores fixos
+   Suporta calibração: quando uma OPRE é pulada na linha, o ciclo
+   simples (OPRE=1 → posição 1) desalinha. Se houver uma calibração
+   salva (uma OPRE conhecida + a Skillit/Elefante real correspondente),
+   o deslocamento é calculado a partir desse ponto de referência em
+   vez de assumir a OPRE 1 como início do ciclo.
+   ========================================================= */
+function calcularPorSequencia(opre, sequencia, campoValor, valorCalibrado, opreCalibrado){
+  const qtd = sequencia.length;
+  if(qtd === 0 || !opre) return null;
+  const opreNum = parseInt(String(opre).replace(/\D/g,""), 10);
+  if(isNaN(opreNum)) return null;
+
+  const seqOrdenada = [...sequencia].sort((a,b)=>a.posicao-b.posicao);
+
+  if(opreCalibrado !== null && opreCalibrado !== undefined && valorCalibrado){
+    const idxRef = seqOrdenada.findIndex(s => String(s[campoValor]) === String(valorCalibrado));
+    if(idxRef !== -1){
+      const delta = opreNum - parseInt(opreCalibrado, 10);
+      const idx = (((idxRef + delta) % qtd) + qtd) % qtd;
+      return seqOrdenada[idx][campoValor];
+    }
+  }
+  // sem calibração: ciclo simples assumindo OPRE 1 = primeira posição da sequência
+  const idx = (((opreNum - 1) % qtd) + qtd) % qtd;
+  return seqOrdenada[idx][campoValor];
+}
+
+function calcularSkillit(opre){
+  return calcularPorSequencia(opre, state.skillits, "skillit", state.calibracao.skillit, state.calibracao.opre);
+}
+function calcularElefante(opre){
+  return calcularPorSequencia(opre, state.elefantes, "elefante", state.calibracao.elefante, state.calibracao.opre);
+}
+
+/* =========================================================
+   UTILITÁRIOS
+   ========================================================= */
+function pad(n){ return String(n).padStart(2,"0"); }
+function nowParts(){
+  const d = new Date();
+  return {
+    dataISO: d.toISOString().slice(0,10),
+    dataBR: `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`,
+    hora: `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
+    turno: turnoAtual(d)
+  };
+}
+// Grade real do setor Fahrwerk:
+// 1º Turno — seg a sex 06:00-15:00 | sáb 06:00-12:00
+// 2º Turno — seg a sex 15:00-23:45 | sáb 12:00-18:00
+// Fora dessa janela (madrugada, domingo, após 23:45, após 18h sábado) => "Fora de Turno"
+function turnoAtual(d){
+  const dia = d.getDay(); // 0=Domingo ... 6=Sábado
+  const horaDecimal = d.getHours() + d.getMinutes()/60;
+  if(dia >= 1 && dia <= 5){ // segunda a sexta
+    if(horaDecimal >= 6 && horaDecimal < 15) return "1º Turno";
+    if(horaDecimal >= 15 && horaDecimal < 23.75) return "2º Turno";
+    return "Fora de Turno";
+  }
+  if(dia === 6){ // sábado
+    if(horaDecimal >= 6 && horaDecimal < 12) return "1º Turno";
+    if(horaDecimal >= 12 && horaDecimal < 18) return "2º Turno";
+    return "Fora de Turno";
+  }
+  return "Fora de Turno"; // domingo
+}
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"), 2200);
+}
+function updateHeaderClock(){
+  const n = nowParts();
+  document.getElementById("dataHoraAtual").textContent = `${n.dataBR} ${n.hora}`;
+  document.getElementById("turnoAtual").textContent = n.turno;
+}
+setInterval(updateHeaderClock, 1000);
+
+/* =========================================================
+   NAVEGAÇÃO
+   ========================================================= */
+document.querySelectorAll("nav.tabs button").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    document.querySelectorAll("nav.tabs button").forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
+    document.getElementById("view-"+btn.dataset.view).classList.add("active");
+    renderAll();
+  });
+});
+
+document.getElementById("themeToggle").addEventListener("click", ()=>{
+  const body = document.body;
+  const isDark = body.getAttribute("data-theme") === "dark";
+  body.setAttribute("data-theme", isDark ? "light" : "dark");
+  document.getElementById("themeToggle").textContent = isDark ? "🌙" : "☀️";
+  localStorage.setItem("skillit_theme", isDark ? "light" : "dark");
+});
+(function initTheme(){
+  const saved = localStorage.getItem("skillit_theme");
+  if(saved === "dark"){
+    document.body.setAttribute("data-theme","dark");
+    document.getElementById("themeToggle").textContent = "☀️";
+  }
+})();
+
+document.querySelectorAll("[data-close]").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    document.getElementById(btn.dataset.close).classList.remove("open");
+  });
+});
+
+/* =========================================================
+   FORM REGISTRAR — seleção de componente/lado/defeito via chips
+   ========================================================= */
+let selecionado = { componente:null, lado:null, defeito:null, modelo:null };
+
+function popularPlacaOptions(){
+  const sel = document.getElementById("selPlaca");
+  if(sel.options.length > 1) return; // já populado
+  for(let i=1;i<=80;i++){
+    const opt = document.createElement("option");
+    opt.value = i; opt.textContent = `Placa ${i}`;
+    sel.appendChild(opt);
+  }
+}
+popularPlacaOptions();
+
+document.querySelectorAll("#chipModelo .chip").forEach(chip=>{
+  chip.addEventListener("click", ()=>{
+    selecionado.modelo = chip.dataset.modelo;
+    document.querySelectorAll("#chipModelo .chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+  });
+});
+
+function renderChipsRegistrar(){
+  const cComp = document.getElementById("chipComponentes");
+  cComp.innerHTML = "";
+  state.componentes.forEach(c=>{
+    const chip = document.createElement("button");
+    chip.type="button"; chip.className="chip" + (selecionado.componente===c.nome ? " active":"");
+    chip.textContent = c.nome;
+    chip.addEventListener("click", ()=>{
+      selecionado.componente = c.nome;
+      selecionado.lado = null;
+      renderChipsRegistrar();
+    });
+    cComp.appendChild(chip);
+  });
+
+  const cLado = document.getElementById("chipLados");
+  cLado.innerHTML = "";
+  const comp = state.componentes.find(c=>c.nome===selecionado.componente);
+  (comp ? comp.lados : []).forEach(l=>{
+    const chip = document.createElement("button");
+    chip.type="button"; chip.className="chip" + (selecionado.lado===l ? " active":"");
+    chip.textContent = l;
+    chip.addEventListener("click", ()=>{ selecionado.lado = l; renderChipsRegistrar(); });
+    cLado.appendChild(chip);
+  });
+
+  const cDef = document.getElementById("chipDefeitos");
+  cDef.innerHTML = "";
+  state.defeitos.forEach(d=>{
+    const chip = document.createElement("button");
+    chip.type="button"; chip.className="chip" + (selecionado.defeito===d ? " active":"");
+    chip.textContent = d;
+    chip.addEventListener("click", ()=>{ selecionado.defeito = d; renderChipsRegistrar(); });
+    cDef.appendChild(chip);
+  });
+
+  updateSkillitPreview();
+}
+
+function updateSkillitPreview(){
+  const opre = document.getElementById("inpOpre").value;
+  const sk = calcularSkillit(opre);
+  const el = calcularElefante(opre);
+  document.getElementById("skillitPreview").textContent = sk ? `Skillit ${sk}` : "—";
+  document.getElementById("elefantePreview").textContent = el ? `Elefante ${el}` : "—";
+}
+document.getElementById("inpOpre").addEventListener("input", updateSkillitPreview);
+
+document.getElementById("btnSalvarRetrabalho").addEventListener("click", ()=>{
+  const opre = document.getElementById("inpOpre").value.trim();
+  if(!opre){ toast("Informe a OPRE"); return; }
+  const placa = document.getElementById("selPlaca").value;
+  if(!placa){ toast("Selecione a Placa"); return; }
+  if(!selecionado.modelo){ toast("Selecione o Modelo (Polo ou Tera)"); return; }
+  if(!selecionado.componente){ toast("Selecione o componente"); return; }
+  if(!selecionado.lado){ toast("Selecione o lado"); return; }
+  if(!selecionado.defeito){ toast("Selecione o defeito"); return; }
+  const sk = calcularSkillit(opre);
+  if(!sk){ toast("Cadastre a sequência de Skillits primeiro"); return; }
+  const elf = calcularElefante(opre);
+
+  const n = nowParts();
+  const registro = {
+    opre, skillit: sk, elefante: elf || null,
+    placa, modelo: selecionado.modelo,
+    componente: selecionado.componente,
+    lado: selecionado.lado,
+    defeito: selecionado.defeito,
+    obs: document.getElementById("inpObs").value.trim(),
+    data: n.dataISO, dataBR: n.dataBR, hora: n.hora, turno: n.turno,
+    ts: Date.now(),
+    seq: state.retrabalhos.length + 1
+  };
+  persistRetrabalho(registro);
+  toast(`✅ Registrado — Skillit ${sk}${elf ? " · Elefante "+elf : ""}`);
+
+  document.getElementById("inpOpre").value = "";
+  document.getElementById("inpObs").value = "";
+  document.getElementById("selPlaca").value = "";
+  document.querySelectorAll("#chipModelo .chip").forEach(c=>c.classList.remove("active"));
+  selecionado = { componente:null, lado:null, defeito:null, modelo:null };
+  renderChipsRegistrar();
+  checarAlertaCritico(sk);
+});
+
+function checarAlertaCritico(skillit){
+  const hoje = nowParts().dataISO;
+  const count = state.retrabalhos.filter(r=>r.skillit===skillit && r.data===hoje).length;
+  if(count >= state.limiteAlerta){
+    toast(`⚠️ Skillit ${skillit} atingiu ${count} retrabalhos hoje!`);
+  }
+}
+
+/* =========================================================
+   CADASTROS
+   ========================================================= */
+document.getElementById("btnAddSkillit").addEventListener("click", ()=>{
+  const pos = document.getElementById("inpNovaPosicao").value.trim();
+  const sk = document.getElementById("inpNovaSkillit").value.trim();
+  if(!pos || !sk){ toast("Preencha posição e Skillit"); return; }
+  const existing = state.skillits.find(s=>String(s.posicao)===pos);
+  if(existing){ existing.skillit = sk; }
+  else{ state.skillits.push({posicao:parseInt(pos), skillit:sk}); }
+  state.skillits.sort((a,b)=>a.posicao-b.posicao);
+  document.getElementById("inpNovaPosicao").value="";
+  document.getElementById("inpNovaSkillit").value="";
+  persistConfig();
+  toast("Sequência atualizada");
+});
+
+function renderListaSkillits(){
+  const el = document.getElementById("listaSkillits");
+  document.getElementById("cntSkillits").textContent = `(${state.skillits.length})`;
+  if(state.skillits.length===0){ el.innerHTML='<div class="empty-state">Nenhuma Skillit cadastrada</div>'; return; }
+  el.innerHTML = state.skillits.map(s=>`
+    <div class="list-item">
+      <span>Posição ${s.posicao} → <b>Skillit ${s.skillit}</b></span>
+      <button class="mini-del" data-pos="${s.posicao}">🗑️</button>
+    </div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.skillits = state.skillits.filter(s=>String(s.posicao)!==b.dataset.pos);
+      persistConfig(); toast("Removido");
+    });
+  });
+}
+
+document.getElementById("btnGerarElefantes").addEventListener("click", ()=>{
+  const qtd = parseInt(document.getElementById("inpQtdElefantes").value, 10);
+  if(!qtd || qtd < 1){ toast("Informe a quantidade total"); return; }
+  const digitos = String(qtd).length;
+  state.elefantes = [];
+  for(let i=1;i<=qtd;i++){
+    state.elefantes.push({ posicao:i, elefante:String(i).padStart(digitos,"0") });
+  }
+  persistConfig();
+  toast(`Sequência gerada: ${qtd} elefantes (${String(1).padStart(digitos,"0")} a ${String(qtd).padStart(digitos,"0")})`);
+});
+
+document.getElementById("btnAddElefante").addEventListener("click", ()=>{
+  const pos = document.getElementById("inpNovaPosicaoElefante").value.trim();
+  const el = document.getElementById("inpNovoElefante").value.trim();
+  if(!pos || !el){ toast("Preencha posição e nº do elefante"); return; }
+  const existing = state.elefantes.find(s=>String(s.posicao)===pos);
+  if(existing){ existing.elefante = el; }
+  else{ state.elefantes.push({posicao:parseInt(pos), elefante:el}); }
+  state.elefantes.sort((a,b)=>a.posicao-b.posicao);
+  document.getElementById("inpNovaPosicaoElefante").value="";
+  document.getElementById("inpNovoElefante").value="";
+  persistConfig();
+  toast("Sequência de elefantes atualizada");
+});
+
+function renderListaElefantes(){
+  const el = document.getElementById("listaElefantes");
+  document.getElementById("cntElefantes").textContent = `(${state.elefantes.length})`;
+  if(state.elefantes.length===0){ el.innerHTML='<div class="empty-state">Nenhum elefante cadastrado</div>'; return; }
+  el.innerHTML = state.elefantes.map(s=>`
+    <div class="list-item">
+      <span>Posição ${s.posicao} → <b>Elefante ${s.elefante}</b></span>
+      <button class="mini-del" data-pos="${s.posicao}">🗑️</button>
+    </div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.elefantes = state.elefantes.filter(s=>String(s.posicao)!==b.dataset.pos);
+      persistConfig(); toast("Removido");
+    });
+  });
+}
+
+function renderSelectsCalibracao(){
+  const selSk = document.getElementById("selCalibSkillit");
+  const selEl = document.getElementById("selCalibElefante");
+  const prevSk = selSk.value, prevEl = selEl.value;
+  selSk.innerHTML = state.skillits.map(s=>`<option value="${s.skillit}">Skillit ${s.skillit} (posição ${s.posicao})</option>`).join("");
+  selEl.innerHTML = state.elefantes.map(s=>`<option value="${s.elefante}">Elefante ${s.elefante} (posição ${s.posicao})</option>`).join("");
+  if(prevSk) selSk.value = prevSk;
+  if(prevEl) selEl.value = prevEl;
+
+  const c = state.calibracao;
+  const infoEl = document.getElementById("calibracaoAtual");
+  infoEl.textContent = (c && c.opre)
+    ? `Calibração atual: OPRE ${c.opre} = Skillit ${c.skillit} / Elefante ${c.elefante}`
+    : "Nenhuma calibração salva — usando ciclo simples (OPRE 1 = primeira posição).";
+}
+
+document.getElementById("btnSalvarCalibracao").addEventListener("click", ()=>{
+  const opre = document.getElementById("inpCalibOpre").value.trim();
+  const skillit = document.getElementById("selCalibSkillit").value;
+  const elefante = document.getElementById("selCalibElefante").value;
+  if(!opre){ toast("Informe a OPRE conhecida"); return; }
+  if(!skillit || !elefante){ toast("Cadastre Skillits e Elefantes primeiro"); return; }
+  state.calibracao = { opre: parseInt(opre,10), skillit, elefante };
+  persistConfig();
+  toast("Calibração salva");
+});
+
+document.getElementById("btnAddComponente").addEventListener("click", ()=>{
+  const nome = document.getElementById("inpNovoComponente").value.trim();
+  if(!nome){ toast("Informe o nome"); return; }
+  if(state.componentes.find(c=>c.nome.toLowerCase()===nome.toLowerCase())){ toast("Já existe"); return; }
+  state.componentes.push({nome, lados:[]});
+  document.getElementById("inpNovoComponente").value="";
+  persistConfig();
+  toast("Componente adicionado");
+});
+
+function renderListaComponentes(){
+  const el = document.getElementById("listaComponentes");
+  document.getElementById("cntComponentes").textContent = `(${state.componentes.length})`;
+  if(state.componentes.length===0){ el.innerHTML='<div class="empty-state">Nenhum componente</div>'; return; }
+  el.innerHTML = state.componentes.map(c=>`
+    <div class="list-item">
+      <span>${c.nome} <span style="color:var(--text-soft); font-size:11px;">(${c.lados.length} lado${c.lados.length!==1?'s':''})</span></span>
+      <button class="mini-del" data-c="${c.nome}">🗑️</button>
+    </div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.componentes = state.componentes.filter(c=>c.nome!==b.dataset.c);
+      persistConfig(); toast("Removido");
+    });
+  });
+
+  const sel = document.getElementById("selComponenteLado");
+  const prev = sel.value;
+  sel.innerHTML = state.componentes.map(c=>`<option value="${c.nome}">${c.nome}</option>`).join("");
+  if(prev) sel.value = prev;
+  renderListaLados();
+}
+
+document.getElementById("selComponenteLado").addEventListener("change", renderListaLados);
+
+document.getElementById("btnAddLado").addEventListener("click", ()=>{
+  const compNome = document.getElementById("selComponenteLado").value;
+  const lado = document.getElementById("inpNovoLado").value.trim();
+  if(!compNome){ toast("Cadastre um componente primeiro"); return; }
+  if(!lado){ toast("Informe o lado"); return; }
+  const comp = state.componentes.find(c=>c.nome===compNome);
+  if(comp.lados.includes(lado)){ toast("Lado já existe"); return; }
+  comp.lados.push(lado);
+  document.getElementById("inpNovoLado").value="";
+  persistConfig();
+  toast("Lado adicionado");
+});
+
+function renderListaLados(){
+  const compNome = document.getElementById("selComponenteLado").value;
+  const comp = state.componentes.find(c=>c.nome===compNome);
+  const el = document.getElementById("listaLados");
+  if(!comp || comp.lados.length===0){ el.innerHTML='<div class="empty-state">Nenhum lado cadastrado</div>'; return; }
+  el.innerHTML = comp.lados.map(l=>`
+    <div class="list-item"><span>${l}</span><button class="mini-del" data-l="${l}">🗑️</button></div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      comp.lados = comp.lados.filter(l=>l!==b.dataset.l);
+      persistConfig(); toast("Removido");
+    });
+  });
+}
+
+document.getElementById("btnAddDefeito").addEventListener("click", ()=>{
+  const nome = document.getElementById("inpNovoDefeito").value.trim();
+  if(!nome){ toast("Informe o nome"); return; }
+  if(state.defeitos.includes(nome)){ toast("Já existe"); return; }
+  state.defeitos.push(nome);
+  document.getElementById("inpNovoDefeito").value="";
+  persistConfig();
+  toast("Defeito adicionado");
+});
+
+function renderListaDefeitos(){
+  const el = document.getElementById("listaDefeitos");
+  document.getElementById("cntDefeitos").textContent = `(${state.defeitos.length})`;
+  if(state.defeitos.length===0){ el.innerHTML='<div class="empty-state">Nenhum defeito</div>'; return; }
+  el.innerHTML = state.defeitos.map(d=>`
+    <div class="list-item"><span>${d}</span><button class="mini-del" data-d="${d}">🗑️</button></div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.defeitos = state.defeitos.filter(d=>d!==b.dataset.d);
+      persistConfig(); toast("Removido");
+    });
+  });
+}
+
+document.getElementById("btnSalvarLimite").addEventListener("click", ()=>{
+  const v = parseInt(document.getElementById("inpLimiteAlerta").value);
+  if(!v || v<1){ toast("Valor inválido"); return; }
+  state.limiteAlerta = v;
+  persistConfig();
+  toast("Limite salvo");
+});
+
+/* =========================================================
+   PESQUISA POR OPRE
+   ========================================================= */
+document.getElementById("btnPesquisar").addEventListener("click", ()=>{
+  const opre = document.getElementById("inpPesquisaOpre").value.trim();
+  const el = document.getElementById("resultadoPesquisa");
+  if(!opre){ el.innerHTML=""; return; }
+  const registros = state.retrabalhos.filter(r=>String(r.opre)===opre);
+  if(registros.length===0){
+    el.innerHTML = `<div class="empty-state">Nenhum retrabalho encontrado para a OPRE ${opre}</div>`;
+    return;
+  }
+  el.innerHTML = registros.map(r=>`
+    <div class="card" style="background:var(--bg);">
+      <div class="list-item"><span>Skillit</span><b>${r.skillit}</b></div>
+      <div class="list-item"><span>Elefante</span><b>${r.elefante || "—"}</b></div>
+      <div class="list-item"><span>Modelo</span><b>${r.modelo || "—"}</b></div>
+      <div class="list-item"><span>Placa</span><b>${r.placa || "—"}</b></div>
+      <div class="list-item"><span>Componente</span><b>${r.componente}</b></div>
+      <div class="list-item"><span>Lado</span><b>${r.lado}</b></div>
+      <div class="list-item"><span>Defeito</span><b>${r.defeito}</b></div>
+      <div class="list-item"><span>Data</span><b>${r.dataBR}</b></div>
+      <div class="list-item"><span>Hora</span><b>${r.hora}</b></div>
+      <div class="list-item"><span>Turno</span><b>${r.turno}</b></div>
+    </div>`).join("");
+});
+
+document.getElementById("btnAplicarFiltro").addEventListener("click", ()=>{
+  const inicio = document.getElementById("fltInicio").value;
+  const fim = document.getElementById("fltFim").value;
+  const turno = document.getElementById("fltTurno").value;
+  const skillit = document.getElementById("fltSkillit").value;
+
+  let list = [...state.retrabalhos];
+  if(inicio) list = list.filter(r=>r.data >= inicio);
+  if(fim) list = list.filter(r=>r.data <= fim);
+  if(turno) list = list.filter(r=>r.turno === turno);
+  if(skillit) list = list.filter(r=>r.skillit === skillit);
+
+  state.filtroAtivo = list;
+  const el = document.getElementById("resultadoFiltro");
+  if(list.length===0){ el.innerHTML='<div class="empty-state">Nenhum resultado</div>'; return; }
+  el.innerHTML = `<div style="font-size:12px; color:var(--text-soft); margin-bottom:6px;">${list.length} registro(s)</div>` +
+    list.slice(0,50).map(r=>`
+    <div class="list-item"><span>OPRE ${r.opre} — Skillit ${r.skillit}</span><span>${r.dataBR}</span></div>`).join("");
+});
+
+/* =========================================================
+   RENDER GERAL — dashboard, heatmap, relatórios, chips
+   ========================================================= */
+function renderAll(){
+  renderListaSkillits();
+  renderListaElefantes();
+  renderSelectsCalibracao();
+  renderPresenca();
+  renderSelMeuNome();
+  renderListaPessoasCadastro();
+  renderListaComponentes();
+  renderListaDefeitos();
+  renderChipsRegistrar();
+  renderFiltroSkillitOptions();
+  renderUltimosRegistros();
+  renderDashboard();
+  renderHeatmap();
+  renderRelatorios();
+}
+
+function renderFiltroSkillitOptions(){
+  const sel = document.getElementById("fltSkillit");
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">Todas</option>' + state.skillits.map(s=>`<option value="${s.skillit}">Skillit ${s.skillit}</option>`).join("");
+  sel.value = prev;
+}
+
+function renderUltimosRegistros(){
+  const el = document.getElementById("ultimosRegistros");
+  const list = state.retrabalhos.slice(0,10);
+  document.getElementById("ultimosCnt").textContent = `(${state.retrabalhos.length} total)`;
+  if(list.length===0){ el.innerHTML='<div class="empty-state">Nenhum registro ainda</div>'; return; }
+  el.innerHTML = list.map(r=>`
+    <div class="list-item">
+      <span>OPRE ${r.opre} — <b>Skillit ${r.skillit}</b>${r.elefante ? " · Elefante "+r.elefante : ""}${r.modelo ? " · "+r.modelo : ""}${r.placa ? " · Placa "+r.placa : ""} · ${r.componente}/${r.lado}</span>
+      <span style="font-size:11px; color:var(--text-soft);">${r.hora}</span>
+    </div>`).join("");
+}
+
+function contarPor(campo, lista){
+  const map = {};
+  lista.forEach(r=>{ map[r[campo]] = (map[r[campo]]||0)+1; });
+  return map;
+}
+
+function renderDashboard(){
+  const hoje = nowParts().dataISO;
+  const seteDiasAtras = new Date(Date.now() - 7*86400000).toISOString().slice(0,10);
+
+  const doHoje = state.retrabalhos.filter(r=>r.data===hoje);
+  const daSemana = state.retrabalhos.filter(r=>r.data >= seteDiasAtras);
+
+  document.getElementById("kpiHoje").textContent = doHoje.length;
+  document.getElementById("kpiSemana").textContent = daSemana.length;
+
+  const porSkillit = contarPor("skillit", state.retrabalhos);
+  const skillitCritica = Object.entries(porSkillit).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById("kpiSkillitCritica").textContent = skillitCritica ? `Skillit ${skillitCritica[0]} (${skillitCritica[1]})` : "—";
+
+  const porElefante = contarPor("elefante", state.retrabalhos);
+  const elefanteCritico = Object.entries(porElefante).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById("kpiElefanteCritico").textContent = elefanteCritico ? `Elefante ${elefanteCritico[0]} (${elefanteCritico[1]})` : "—";
+
+  const porComp = contarPor("componente", state.retrabalhos);
+  const compCritico = Object.entries(porComp).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById("kpiComponenteCritico").textContent = compCritico ? `${compCritico[0]} (${compCritico[1]})` : "—";
+
+  const porLado = contarPor("lado", state.retrabalhos);
+  const ladoCritico = Object.entries(porLado).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById("kpiLadoCritico").textContent = ladoCritico ? `${ladoCritico[0]} (${ladoCritico[1]})` : "—";
+
+  const ultima = state.retrabalhos[0];
+  document.getElementById("kpiUltima").textContent = ultima ? `${ultima.hora} — Sk.${ultima.skillit}` : "—";
+
+  renderAnaliseAutomatica(doHoje, daSemana, porSkillit);
+
+  drawBarChart("chartSkillit", contarPor("skillit", state.retrabalhos));
+  drawBarChart("chartElefante", porElefante);
+  drawBarChart("chartComponente", contarPor("componente", state.retrabalhos));
+  drawBarChart("chartLado", contarPor("lado", state.retrabalhos));
+  drawBarChart("chartDefeito", contarPor("defeito", state.retrabalhos));
+  drawBarChart("chartTurno", contarPor("turno", state.retrabalhos));
+
+  // ocorrências por dia (últimos 14)
+  const porDia = {};
+  for(let i=13;i>=0;i--){
+    const d = new Date(Date.now() - i*86400000).toISOString().slice(0,10);
+    porDia[d.slice(5)] = 0;
+  }
+  state.retrabalhos.forEach(r=>{
+    const key = r.data ? r.data.slice(5) : null;
+    if(key && key in porDia) porDia[key]++;
+  });
+  drawBarChart("chartDia", porDia);
+
+  renderTop10("top10Skillit", porSkillit, "Skillit ");
+  renderTop10("top10Elefante", porElefante, "Elefante ");
+  renderTop10("top10Defeito", contarPor("defeito", state.retrabalhos), "");
+  renderTop10("top10Componente", contarPor("componente", state.retrabalhos), "");
+}
+
+function renderAnaliseAutomatica(doHoje, daSemana, porSkillit){
+  const el = document.getElementById("analiseAuto");
+  if(state.retrabalhos.length === 0){
+    el.innerHTML = "Ainda não há dados suficientes para gerar análise.";
+    return;
+  }
+  const criticas = Object.entries(porSkillit).filter(([sk,c])=>c>=state.limiteAlerta);
+  const tendencia = doHoje.length > (daSemana.length/7) ? "acima da média diária da semana" : "dentro ou abaixo da média diária da semana";
+  let html = `Hoje foram registrados <b>${doHoje.length}</b> retrabalhos, ${tendencia}. `;
+  if(criticas.length){
+    html += `<br>⚠️ Skillits que atingiram o limite de alerta (${state.limiteAlerta}+): ` + criticas.map(c=>`Skillit ${c[0]} (${c[1]})`).join(", ") + ".";
+  }else{
+    html += `<br>Nenhuma Skillit atingiu o limite de alerta configurado (${state.limiteAlerta}).`;
+  }
+  el.innerHTML = html;
+}
+
+function renderTop10(elId, map, prefix){
+  const el = document.getElementById(elId);
+  const entries = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  if(entries.length===0){ el.innerHTML='<li style="color:var(--text-soft);">Sem dados</li>'; return; }
+  el.innerHTML = entries.map(([k,v])=>`<li><span>${prefix}${k}</span><span>${v}</span></li>`).join("");
+}
+
+/* Gráfico de barras simples via canvas — sem bibliotecas externas */
+function drawBarChart(canvasId, dataMap){
+  const canvas = document.getElementById(canvasId);
+  if(!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = 180;
+  canvas.width = w*dpr; canvas.height = h*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+
+  const entries = Object.entries(dataMap);
+  if(entries.length===0){
+    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-soft');
+    ctx.font = "12px Segoe UI";
+    ctx.fillText("Sem dados", 10, h/2);
+    return;
+  }
+  const max = Math.max(...entries.map(e=>e[1]), 1);
+  const padding = 26;
+  const barGap = 6;
+  const barW = Math.max((w - padding*2) / entries.length - barGap, 6);
+  const colors = ["#0040c1","#00c853","#ffd600","#ff6d00","#d50000","#001e50"];
+
+  entries.forEach(([label,val], i)=>{
+    const x = padding + i*(barW+barGap);
+    const barH = (val/max) * (h - 40);
+    const y = h - 24 - barH;
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x,y,barW,barH,3) : ctx.rect(x,y,barW,barH);
+    ctx.fill();
+    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text');
+    ctx.font = "10px Segoe UI";
+    ctx.textAlign = "center";
+    ctx.fillText(val, x+barW/2, y-4);
+    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-soft');
+    const lbl = String(label).length>7 ? String(label).slice(0,6)+"…" : label;
+    ctx.fillText(lbl, x+barW/2, h-8);
+  });
+}
+
+/* =========================================================
+   HEAT MAP
+   ========================================================= */
+document.getElementById("chipHeatSkillit").addEventListener("click", ()=>{
+  state.heatmapModo = "skillit";
+  document.getElementById("chipHeatSkillit").classList.add("active");
+  document.getElementById("chipHeatElefante").classList.remove("active");
+  document.getElementById("heatmapTitulo").textContent = "🗺️ Mapa de Calor das Skillits";
+  renderHeatmap();
+});
+document.getElementById("chipHeatElefante").addEventListener("click", ()=>{
+  state.heatmapModo = "elefante";
+  document.getElementById("chipHeatElefante").classList.add("active");
+  document.getElementById("chipHeatSkillit").classList.remove("active");
+  document.getElementById("heatmapTitulo").textContent = "🗺️ Mapa de Calor dos Elefantes";
+  renderHeatmap();
+});
+
+function renderHeatmap(){
+  const el = document.getElementById("heatmapGrid");
+  const modo = state.heatmapModo;
+  const sequencia = modo === "elefante" ? state.elefantes : state.skillits;
+  const campo = modo === "elefante" ? "elefante" : "skillit";
+  const porItem = contarPor(campo, state.retrabalhos);
+
+  if(sequencia.length===0){ el.innerHTML=`<div class="empty-state">Cadastre a sequência de ${modo==='elefante'?'Elefantes':'Skillits'} primeiro</div>`; return; }
+
+  el.innerHTML = sequencia.map(s=>{
+    const valor = s[campo];
+    const count = porItem[valor] || 0;
+    let cls = "heat-green";
+    if(count >= state.limiteAlerta) cls = "heat-red";
+    else if(count >= Math.ceil(state.limiteAlerta*0.6)) cls = "heat-orange";
+    else if(count > 0) cls = "heat-yellow";
+    return `<div class="heat-cell ${cls}" data-valor="${valor}">
+      <div>${valor}</div><div class="n">${count}</div>
+    </div>`;
+  }).join("");
+
+  el.querySelectorAll(".heat-cell").forEach(cell=>{
+    cell.addEventListener("click", ()=>abrirDetalheItem(cell.dataset.valor, campo));
+  });
+}
+
+function abrirDetalheItem(valor, campo){
+  const registros = state.retrabalhos.filter(r=>r[campo]===valor);
+  const rotulo = campo === "elefante" ? "Elefante" : "Skillit";
+  document.getElementById("modalSkillitTitle").textContent = `${rotulo} ${valor}`;
+  const porComp = contarPor("componente", registros);
+  const porLado = contarPor("lado", registros);
+  const porDefeito = contarPor("defeito", registros);
+  const ladoTop = Object.entries(porLado).sort((a,b)=>b[1]-a[1])[0];
+  const ultima = registros[0];
+
+  const body = document.getElementById("modalSkillitBody");
+  body.innerHTML = `
+    <div class="list-item"><span>Total de retrabalhos</span><b>${registros.length}</b></div>
+    <div class="list-item"><span>Lado mais afetado</span><b>${ladoTop ? ladoTop[0] : "—"}</b></div>
+    <div class="list-item"><span>Última ocorrência</span><b>${ultima ? ultima.dataBR+" "+ultima.hora : "—"}</b></div>
+    <h3 style="margin-top:12px; font-size:13px;">Componentes afetados</h3>
+    <ul class="top-list">${Object.entries(porComp).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+    <h3 style="margin-top:12px; font-size:13px;">Tipos de defeito</h3>
+    <ul class="top-list">${Object.entries(porDefeito).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+    <h3 style="margin-top:12px; font-size:13px;">Histórico recente</h3>
+    <div>${registros.slice(0,8).map(r=>`<div class="list-item"><span>OPRE ${r.opre} — ${r.componente}/${r.lado}</span><span style="font-size:11px;">${r.dataBR}</span></div>`).join("") || '<div class="empty-state">Sem histórico</div>'}</div>
+  `;
+  document.getElementById("modalSkillit").classList.add("open");
+}
+
+/* =========================================================
+   RELATÓRIOS — CSV / Impressão
+   ========================================================= */
+function renderRelatorios(){
+  const el = document.querySelector("#tabelaTodos tbody");
+  document.getElementById("cntTodos").textContent = `(${state.retrabalhos.length})`;
+  el.innerHTML = state.retrabalhos.map(r=>`
+    <tr><td>${r.opre}</td><td>${r.skillit}</td><td>${r.elefante || "—"}</td><td>${r.modelo || "—"}</td><td>${r.placa || "—"}</td><td>${r.componente}</td><td>${r.lado}</td><td>${r.defeito}</td><td>${r.dataBR}</td><td>${r.turno}</td></tr>
+  `).join("");
+}
+
+document.getElementById("btnExportCsv").addEventListener("click", ()=>{
+  const list = state.filtroAtivo || state.retrabalhos;
+  if(list.length===0){ toast("Nada para exportar"); return; }
+  const header = ["OPRE","Skillit","Elefante","Modelo","Placa","Componente","Lado","Defeito","Observações","Data","Hora","Turno"];
+  const rows = list.map(r=>[r.opre,r.skillit,r.elefante||"",r.modelo||"",r.placa||"",r.componente,r.lado,r.defeito,(r.obs||"").replace(/,/g," "),r.dataBR,r.hora,r.turno]);
+  const csv = [header.join(";"), ...rows.map(r=>r.join(";"))].join("\n");
+  const blob = new Blob(["\uFEFF"+csv], {type:"text/csv;charset=utf-8;"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `retrabalhos_${nowParts().dataISO}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast("CSV exportado");
+});
+
+document.getElementById("btnImprimir").addEventListener("click", ()=>{ window.print(); });
+
+/* =========================================================
+   PRESENÇA / EQUIPE — quem está online, cadastro de pessoas
+   ========================================================= */
+function nomeAtual(){
+  return localStorage.getItem("skillit_meu_nome") || null;
+}
+
+function definirMeuNome(nome){
+  localStorage.setItem("skillit_meu_nome", nome);
+  atualizarPresencaAgora();
+}
+
+function tempoRelativo(ts){
+  const diffMs = Date.now() - ts;
+  const min = Math.floor(diffMs/60000);
+  if(min < 1) return "agora";
+  if(min < 60) return `há ${min} min`;
+  const h = Math.floor(min/60);
+  if(h < 24) return `há ${h}h`;
+  const dias = Math.floor(h/24);
+  return `há ${dias}d`;
+}
+
+function atualizarPresencaAgora(){
+  const nome = nomeAtual();
+  if(!nome) return;
+  const registro = { nome, ts: Date.now() };
+  if(firestoreReady){
+    db.collection("presenca").doc(nome).set(registro).catch(e=>console.error(e));
+  }else{
+    state.presenca[nome] = registro;
+    renderPresenca();
+  }
+}
+
+function renderPresenca(){
+  const el = document.getElementById("listaPresenca");
+  if(!el) return;
+  const pessoas = state.pessoas.length ? state.pessoas : Object.keys(state.presenca).map(n=>({nome:n, papel:""}));
+  if(pessoas.length===0){
+    el.innerHTML = '<div class="empty-state">Nenhuma pessoa cadastrada ainda</div>';
+  }else{
+    el.innerHTML = pessoas.map(pessoa=>{
+      const nome = pessoa.nome;
+      const p = state.presenca[nome];
+      const online = p && (Date.now() - p.ts) < 2*60*1000;
+      const dot = online ? "🟢" : "⚪";
+      const texto = p ? tempoRelativo(p.ts) : "nunca acessou";
+      const destaque = nome === nomeAtual() ? " (você)" : "";
+      const papelTxt = pessoa.papel ? ` <span style="color:var(--text-soft); font-size:11px;">· ${pessoa.papel}</span>` : "";
+      return `<div class="list-item"><span>${dot} ${nome}${destaque}${papelTxt}</span><span style="font-size:11px; color:var(--text-soft);">${texto}</span></div>`;
+    }).join("");
+  }
+
+  const onlineCount = pessoas.filter(pessoa=>{
+    const p = state.presenca[pessoa.nome];
+    return p && (Date.now() - p.ts) < 2*60*1000;
+  }).length;
+  const badge = document.getElementById("btnAbrirPresenca");
+  if(badge) badge.textContent = `👥 ${onlineCount} online`;
+}
+
+function renderSelMeuNome(){
+  const sel = document.getElementById("selMeuNome");
+  if(!sel) return;
+  sel.innerHTML = '<option value="">Selecione...</option>' + state.pessoas.map(p=>`<option value="${p.nome}">${p.nome} (${p.papel})</option>`).join("");
+  const atual = nomeAtual();
+  if(atual) sel.value = atual;
+}
+
+function renderListaPessoasCadastro(){
+  const el = document.getElementById("listaPessoasCadastro");
+  if(!el) return;
+  el.innerHTML = state.pessoas.length
+    ? state.pessoas.map(p=>`
+        <div class="list-item"><span>${p.nome} <span style="color:var(--text-soft); font-size:11px;">· ${p.papel}</span></span><button class="mini-del" data-nome="${p.nome}">🗑️</button></div>`).join("")
+    : '<div class="empty-state">Nenhuma pessoa cadastrada</div>';
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.pessoas = state.pessoas.filter(p=>p.nome!==b.dataset.nome);
+      persistConfig();
+      if(nomeAtual() === b.dataset.nome){ localStorage.removeItem("skillit_meu_nome"); }
+      renderSelMeuNome();
+      renderListaPessoasCadastro();
+      renderPresenca();
+      toast("Pessoa removida");
+    });
+  });
+}
+
+document.getElementById("btnAbrirPresenca").addEventListener("click", ()=>{
+  document.getElementById("modalPresenca").classList.add("open");
+  renderPresenca();
+  renderSelMeuNome();
+  renderListaPessoasCadastro();
+});
+
+document.getElementById("btnAtualizarPresenca").addEventListener("click", ()=>{
+  if(!nomeAtual()){
+    toast("Selecione seu nome em 'Gerenciar pessoas' primeiro");
+    document.getElementById("painelGerenciarPessoas").style.display = "block";
+    return;
+  }
+  atualizarPresencaAgora();
+  toast("Presença atualizada");
+});
+
+document.getElementById("btnGerenciarPessoas").addEventListener("click", ()=>{
+  const p = document.getElementById("painelGerenciarPessoas");
+  p.style.display = (p.style.display === "none" || !p.style.display) ? "block" : "none";
+});
+
+document.getElementById("btnAddPessoa").addEventListener("click", ()=>{
+  const nome = document.getElementById("inpNovaPessoa").value.trim();
+  const papel = document.getElementById("selNovaPessoaPapel").value;
+  if(!nome){ toast("Informe o nome"); return; }
+  if(state.pessoas.some(p=>p.nome===nome)){ toast("Já existe"); return; }
+  state.pessoas.push({nome, papel});
+  document.getElementById("inpNovaPessoa").value = "";
+  persistConfig();
+  renderSelMeuNome();
+  renderListaPessoasCadastro();
+  renderPresenca();
+  toast("Pessoa adicionada");
+});
+
+document.getElementById("selMeuNome").addEventListener("change", (e)=>{
+  const nome = e.target.value;
+  if(nome){
+    definirMeuNome(nome);
+    renderPresenca();
+    toast(`Você está identificado como ${nome}`);
+  }
+});
+
+setInterval(atualizarPresencaAgora, 25000);   // heartbeat: renova presença a cada 25s
+setInterval(renderPresenca, 30000);           // atualiza os textos "há X min" mesmo sem dado novo
+
+/* =========================================================
+   INICIALIZAÇÃO
+   ========================================================= */
+localLoad();
+seedPadrao();
+updateHeaderClock();
+initFirebase();
+renderAll();
+renderPresenca();
+
+if(nomeAtual()){
+  atualizarPresencaAgora();
+}else{
+  setTimeout(()=>{
+    toast("👋 Selecione seu nome em Equipe para aparecer como online");
+    document.getElementById("modalPresenca").classList.add("open");
+    document.getElementById("painelGerenciarPessoas").style.display = "block";
+    renderSelMeuNome();
+    renderListaPessoasCadastro();
+  }, 600);
+}
+</script>
+</body>
+</html>
