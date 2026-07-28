@@ -58,6 +58,17 @@ header.app-header{
   border-radius:50%; font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center;
 }
 .icon-btn:active{background:rgba(255,255,255,.3);}
+.pill-team{
+  border:none; cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:6px;
+  font-weight:700; color:#fff; background:rgba(255,255,255,.22);
+}
+.online-dot{
+  width:9px; height:9px; border-radius:50%; display:inline-block; flex-shrink:0;
+  background:#8b93a8; box-shadow:0 0 0 rgba(0,200,83,0);
+}
+.online-dot.on{
+  background:#00e676; box-shadow:0 0 8px #00e676;
+}
 
 nav.tabs{
   display:flex; overflow-x:auto; gap:6px; padding:10px 12px; background:var(--card-bg);
@@ -189,7 +200,9 @@ canvas.chart{width:100%; height:180px;}
   <div class="header-meta">
     <span class="pill" id="turnoAtual">Turno —</span>
     <span class="pill" id="dataHoraAtual">--/--/---- --:--</span>
-    <button class="pill" id="btnAbrirPresenca" style="border:none; cursor:pointer; font-family:inherit;">👥 Equipe</button>
+    <button class="pill pill-team" id="btnAbrirPresenca">
+      <span class="online-dot" id="presencaDot"></span><span id="presencaLabel">Selecione seu nome</span>
+    </button>
     <span class="pill" id="firebaseStatus">🔄 Conectando...</span>
   </div>
 </header>
@@ -1453,6 +1466,12 @@ function atualizarPresencaAgora(){
 
 function renderPresenca(){
   const el = document.getElementById("listaPresenca");
+  const label = document.getElementById("presencaLabel");
+  const dot = document.getElementById("presencaDot");
+  if(!nomeAtual() && label){
+    label.textContent = "Selecione seu nome";
+    if(dot) dot.classList.remove("on");
+  }
   if(!el) return;
   const pessoas = state.pessoas.length ? state.pessoas : Object.keys(state.presenca).map(n=>({nome:n, papel:""}));
   if(pessoas.length===0){
@@ -1462,11 +1481,11 @@ function renderPresenca(){
       const nome = pessoa.nome;
       const p = state.presenca[nome];
       const online = p && (Date.now() - p.ts) < 2*60*1000;
-      const dot = online ? "🟢" : "⚪";
+      const dotHtml = `<span class="online-dot${online ? ' on' : ''}" style="margin-right:8px;"></span>`;
       const texto = p ? tempoRelativo(p.ts) : "nunca acessou";
       const destaque = nome === nomeAtual() ? " (você)" : "";
       const papelTxt = pessoa.papel ? ` <span style="color:var(--text-soft); font-size:11px;">· ${pessoa.papel}</span>` : "";
-      return `<div class="list-item"><span>${dot} ${nome}${destaque}${papelTxt}</span><span style="font-size:11px; color:var(--text-soft);">${texto}</span></div>`;
+      return `<div class="list-item"><span style="display:flex; align-items:center;">${dotHtml}${nome}${destaque}${papelTxt}</span><span style="font-size:11px; color:var(--text-soft);">${texto}</span></div>`;
     }).join("");
   }
 
@@ -1474,8 +1493,10 @@ function renderPresenca(){
     const p = state.presenca[pessoa.nome];
     return p && (Date.now() - p.ts) < 2*60*1000;
   }).length;
-  const badge = document.getElementById("btnAbrirPresenca");
-  if(badge) badge.textContent = `👥 ${onlineCount} online`;
+  if(nomeAtual()){
+    if(label) label.textContent = `${onlineCount} online`;
+    if(dot) dot.classList.toggle("on", onlineCount > 0);
+  }
 }
 
 function renderSelMeuNome(){
