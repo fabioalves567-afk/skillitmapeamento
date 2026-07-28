@@ -475,6 +475,17 @@ canvas.chart{width:100%; height:180px;}
   </div>
 
   <div class="card">
+    <h2>💾 Backup e Compartilhamento</h2>
+    <p style="font-size:12.5px; color:var(--text-soft); margin-bottom:10px;">
+      O backup salva a configuração (Skillits, Elefantes, Componentes, Lados, Defeitos, Calibração e Equipe) em um arquivo — útil pra restaurar se o Firestore falhar ou trocar de projeto. Não inclui o histórico de retrabalhos (esse fica seguro no Firestore).
+    </p>
+    <button class="btn btn-dark" id="btnBackupJson">💾 Baixar Backup (.json)</button>
+    <button class="btn btn-outline" id="btnRestaurarBackup">📂 Restaurar Backup</button>
+    <input type="file" id="inpRestaurarBackup" accept="application/json" style="display:none;">
+    <button class="btn btn-primary" id="btnEnviarWhats">📲 Enviar Resumo do Dia por WhatsApp</button>
+  </div>
+
+  <div class="card">
     <h2>📋 Todos os Registros <span class="cnt" id="cntTodos"></span></h2>
     <div style="overflow-x:auto;">
       <table id="tabelaTodos">
@@ -527,6 +538,21 @@ canvas.chart{width:100%; height:180px;}
       </div>
       <button class="btn btn-primary btn-sm" id="btnAddPessoa" style="width:100%; margin-top:8px;">Adicionar</button>
       <div id="listaPessoasCadastro" style="margin-top:8px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL RESUMO EM IMAGEM -->
+<div class="modal-overlay" id="modalResumoImagem">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>📲 Resumo do Dia</h3>
+      <button class="close-x" data-close="modalResumoImagem">✕</button>
+    </div>
+    <canvas id="canvasResumo" style="width:100%; border-radius:10px; border:1px solid var(--border); display:block;"></canvas>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn btn-primary" id="btnCompartilharResumo">📲 Compartilhar no WhatsApp</button>
+      <button class="btn btn-outline" id="btnBaixarResumo">⬇️ Baixar Imagem</button>
     </div>
   </div>
 </div>
@@ -1428,6 +1454,214 @@ document.getElementById("btnExportCsv").addEventListener("click", ()=>{
 });
 
 document.getElementById("btnImprimir").addEventListener("click", ()=>{ window.print(); });
+
+/* =========================================================
+   BACKUP / RESTAURAÇÃO DA CONFIGURAÇÃO
+   ========================================================= */
+document.getElementById("btnBackupJson").addEventListener("click", ()=>{
+  const backup = {
+    tipo: "skillit_tracker_backup",
+    versao: 1,
+    dataExportacao: new Date().toISOString(),
+    skillits: state.skillits,
+    elefantes: state.elefantes,
+    componentes: state.componentes,
+    defeitos: state.defeitos,
+    limiteAlerta: state.limiteAlerta,
+    calibracao: state.calibracao,
+    pessoas: state.pessoas
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `skillit_tracker_backup_${nowParts().dataISO}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast("Backup baixado");
+});
+
+document.getElementById("btnRestaurarBackup").addEventListener("click", ()=>{
+  document.getElementById("inpRestaurarBackup").click();
+});
+
+document.getElementById("inpRestaurarBackup").addEventListener("change", (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    try{
+      const backup = JSON.parse(ev.target.result);
+      if(backup.tipo !== "skillit_tracker_backup"){
+        toast("Este arquivo não é um backup do Skillit Tracker");
+        return;
+      }
+      if(backup.skillits) state.skillits = backup.skillits;
+      if(backup.elefantes) state.elefantes = backup.elefantes;
+      if(backup.componentes) state.componentes = backup.componentes;
+      if(backup.defeitos) state.defeitos = backup.defeitos;
+      if(backup.limiteAlerta) state.limiteAlerta = backup.limiteAlerta;
+      if(backup.calibracao) state.calibracao = backup.calibracao;
+      if(backup.pessoas) state.pessoas = backup.pessoas;
+      persistConfig();
+      toast(`✅ Backup de ${backup.dataExportacao ? backup.dataExportacao.slice(0,10) : "?"} restaurado`);
+    }catch(err){
+      console.error(err);
+      toast("Arquivo de backup inválido");
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+});
+
+/* =========================================================
+   ENVIAR RESUMO DO DIA COMO IMAGEM (canvas) POR WHATSAPP
+   ========================================================= */
+function roundRectPath(ctx,x,y,w,h,r){
+  if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(x,y,w,h,r); return; }
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+function wrapText(ctx, text, x, y, maxWidth, lineHeight){
+  const words = String(text).split(" ");
+  let line = "";
+  let curY = y;
+  for(let i=0;i<words.length;i++){
+    const testLine = line + words[i] + " ";
+    if(ctx.measureText(testLine).width > maxWidth && i>0){
+      ctx.fillText(line, x, curY);
+      line = words[i] + " ";
+      curY += lineHeight;
+    }else{
+      line = testLine;
+    }
+  }
+  ctx.fillText(line, x, curY);
+  return curY;
+}
+
+function gerarImagemResumo(){
+  const canvas = document.getElementById("canvasResumo");
+  const dpr = window.devicePixelRatio || 1;
+  const W = 720, H = 980;
+  canvas.width = W*dpr; canvas.height = H*dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+
+  ctx.fillStyle = "#f2f4f8";
+  ctx.fillRect(0,0,W,H);
+
+  const grad = ctx.createLinearGradient(0,0,W,140);
+  grad.addColorStop(0, "#001e50");
+  grad.addColorStop(1, "#0040c1");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,W,140);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.font = "bold 30px Segoe UI, sans-serif";
+  ctx.fillText("VW Skillit Tracker", 30, 55);
+  ctx.font = "15px Segoe UI, sans-serif";
+  ctx.globalAlpha = 0.85;
+  ctx.fillText("Resumo do Dia — Rastreabilidade Fahrwerk", 30, 82);
+  ctx.globalAlpha = 1;
+
+  const n = nowParts();
+  ctx.font = "bold 14px Segoe UI, sans-serif";
+  ctx.fillText(`📅 ${n.dataBR}  ·  ${n.turno}`, 30, 115);
+
+  const doHoje = state.retrabalhos.filter(r=>r.data===n.dataISO);
+  const skillitTop = Object.entries(contarPor("skillit", doHoje)).sort((a,b)=>b[1]-a[1])[0];
+  const elefanteTop = Object.entries(contarPor("elefante", doHoje)).sort((a,b)=>b[1]-a[1])[0];
+  const compTop = Object.entries(contarPor("componente", doHoje)).sort((a,b)=>b[1]-a[1])[0];
+
+  let y = 175;
+  ctx.fillStyle = "#ffffff";
+  roundRectPath(ctx, 30, y, W-60, 110, 14);
+  ctx.fill();
+  ctx.fillStyle = "#5a6072";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.fillText("TOTAL DE RETRABALHOS HOJE", 50, y+35);
+  ctx.fillStyle = "#0040c1";
+  ctx.font = "bold 54px Segoe UI, sans-serif";
+  ctx.fillText(String(doHoje.length), 50, y+92);
+
+  y += 132;
+  const linhas = [
+    {label:"SKILLIT MAIS CRÍTICA", valor: skillitTop ? `Skillit ${skillitTop[0]} — ${skillitTop[1]} ocorrência(s)` : "Sem ocorrências hoje", cor:"#d50000"},
+    {label:"ELEFANTE MAIS CRÍTICO", valor: elefanteTop ? `Elefante ${elefanteTop[0]} — ${elefanteTop[1]} ocorrência(s)` : "Sem ocorrências hoje", cor:"#ff6d00"},
+    {label:"COMPONENTE MAIS CRÍTICO", valor: compTop ? `${compTop[0]} — ${compTop[1]} ocorrência(s)` : "Sem ocorrências hoje", cor:"#0040c1"}
+  ];
+  linhas.forEach(l=>{
+    ctx.fillStyle = "#ffffff";
+    roundRectPath(ctx, 30, y, W-60, 96, 14);
+    ctx.fill();
+    ctx.fillStyle = l.cor;
+    ctx.fillRect(30, y, 6, 96);
+    ctx.fillStyle = "#5a6072";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.fillText(l.label, 55, y+32);
+    ctx.fillStyle = "#1a1a2e";
+    ctx.font = "bold 19px Segoe UI, sans-serif";
+    wrapText(ctx, l.valor, 55, y+62, W-110, 24);
+    y += 114;
+  });
+
+  ctx.fillStyle = "#94a0bd";
+  ctx.font = "12px Segoe UI, sans-serif";
+  ctx.fillText(`Gerado em ${n.dataBR} às ${n.hora}`, 30, H-25);
+
+  return canvas;
+}
+
+function baixarCanvas(canvas){
+  canvas.toBlob(blob=>{
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `skillit_resumo_${nowParts().dataISO}.png`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, "image/png");
+}
+
+document.getElementById("btnEnviarWhats").addEventListener("click", ()=>{
+  gerarImagemResumo();
+  document.getElementById("modalResumoImagem").classList.add("open");
+});
+
+document.getElementById("btnBaixarResumo").addEventListener("click", ()=>{
+  baixarCanvas(document.getElementById("canvasResumo"));
+});
+
+document.getElementById("btnCompartilharResumo").addEventListener("click", ()=>{
+  const canvas = document.getElementById("canvasResumo");
+  canvas.toBlob(async (blob)=>{
+    if(!blob){ toast("Erro ao gerar imagem"); return; }
+    const file = new File([blob], `skillit_resumo_${nowParts().dataISO}.png`, {type:"image/png"});
+    let compartilhou = false;
+    if(navigator.share){
+      try{
+        if(!navigator.canShare || navigator.canShare({files:[file]})){
+          await navigator.share({files:[file], title:"VW Skillit Tracker — Resumo do Dia"});
+          compartilhou = true;
+        }
+      }catch(err){
+        if(err.name === "AbortError"){ compartilhou = true; } // usuário cancelou, não é erro
+      }
+    }
+    if(!compartilhou){
+      baixarCanvas(canvas);
+      toast("Imagem baixada — anexe manualmente no WhatsApp");
+      window.open("https://wa.me/", "_blank");
+    }
+  }, "image/png");
+});
 
 /* =========================================================
    PRESENÇA / EQUIPE — quem está online, cadastro de pessoas
