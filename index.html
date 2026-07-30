@@ -499,7 +499,7 @@ canvas.chart{width:100%; height:180px;}
     <h2>📋 Todos os Registros <span class="cnt" id="cntTodos"></span></h2>
     <div style="overflow-x:auto;">
       <table id="tabelaTodos">
-        <thead><tr><th>OPRE</th><th>Skillit</th><th>Elefante</th><th>Fora do Elefante</th><th>Modelo</th><th>Placa</th><th>Comp.</th><th>Lado</th><th>Defeito</th><th>Data</th><th>Turno</th></tr></thead>
+        <thead><tr><th>OPRE</th><th>Skillit</th><th>Elefante</th><th>Fora do Elefante</th><th>Modelo</th><th>Placa</th><th>Comp.</th><th>Lado</th><th>Defeito</th><th>Data</th><th>Turno</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -714,12 +714,28 @@ function persistConfig(){
 }
 
 function persistRetrabalho(registro){
-  localSave();
   if(firestoreReady){
     db.collection("retrabalhos").add(registro).catch(e=>console.error(e));
   }else{
+    registro.id = registro.id || ("local_" + registro.ts + "_" + Math.random().toString(36).slice(2,8));
     state.retrabalhos.unshift(registro);
+    localSave();
     renderAll();
+  }
+}
+
+function apagarRegistro(id){
+  if(!id) return;
+  if(!confirm("Apagar este registro de retrabalho? Essa ação não pode ser desfeita.")) return;
+  if(firestoreReady){
+    db.collection("retrabalhos").doc(id).delete()
+      .then(()=>toast("Registro apagado"))
+      .catch(e=>{ console.error(e); toast("Erro ao apagar registro"); });
+  }else{
+    state.retrabalhos = state.retrabalhos.filter(r=>r.id!==id);
+    localSave();
+    renderAll();
+    toast("Registro apagado");
   }
 }
 
@@ -1196,6 +1212,7 @@ document.getElementById("btnPesquisar").addEventListener("click", ()=>{
       <div class="list-item"><span>Data</span><b>${r.dataBR}</b></div>
       <div class="list-item"><span>Hora</span><b>${r.hora}</b></div>
       <div class="list-item"><span>Turno</span><b>${r.turno}</b></div>
+      <button class="btn btn-outline btn-sm" data-id="${r.id||''}" style="width:100%; margin-top:8px; color:var(--red); border-color:var(--red);" onclick="apagarRegistro(this.dataset.id); setTimeout(()=>document.getElementById('btnPesquisar').click(), 400);">🗑️ Apagar este registro</button>
     </div>`).join("");
 });
 
@@ -1254,8 +1271,14 @@ function renderUltimosRegistros(){
   el.innerHTML = list.map(r=>`
     <div class="list-item">
       <span>OPRE ${r.opre} — <b>Skillit ${r.skillit}</b>${r.elefante ? " · Elefante "+r.elefante : ""}${r.foraDoElefante ? ' <span style="color:var(--red); font-weight:700;">⚠️ Fora do Elefante</span>' : ""}${r.modelo ? " · "+r.modelo : ""}${r.placa ? " · Placa "+r.placa : ""}${(r.componente && r.lado) ? " · "+r.componente+"/"+r.lado : ""}</span>
-      <span style="font-size:11px; color:var(--text-soft);">${r.hora}</span>
+      <span style="display:flex; align-items:center; gap:8px;">
+        <span style="font-size:11px; color:var(--text-soft);">${r.hora}</span>
+        <button class="mini-del" data-id="${r.id||''}" title="Apagar registro">🗑️</button>
+      </span>
     </div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>apagarRegistro(b.dataset.id));
+  });
 }
 
 function contarPor(campo, lista){
@@ -1468,8 +1491,11 @@ function renderRelatorios(){
   const el = document.querySelector("#tabelaTodos tbody");
   document.getElementById("cntTodos").textContent = `(${state.retrabalhos.length})`;
   el.innerHTML = state.retrabalhos.map(r=>`
-    <tr><td>${r.opre}</td><td>${r.skillit}</td><td>${r.elefante || "—"}</td><td>${r.foraDoElefante ? "⚠️ Sim" + (r.elefanteReal ? " ("+r.elefanteReal+")" : "") : "Não"}</td><td>${r.modelo || "—"}</td><td>${r.placa || "—"}</td><td>${r.componente || "—"}</td><td>${r.lado || "—"}</td><td>${r.defeito || "—"}</td><td>${r.dataBR}</td><td>${r.turno}</td></tr>
+    <tr><td>${r.opre}</td><td>${r.skillit}</td><td>${r.elefante || "—"}</td><td>${r.foraDoElefante ? "⚠️ Sim" + (r.elefanteReal ? " ("+r.elefanteReal+")" : "") : "Não"}</td><td>${r.modelo || "—"}</td><td>${r.placa || "—"}</td><td>${r.componente || "—"}</td><td>${r.lado || "—"}</td><td>${r.defeito || "—"}</td><td>${r.dataBR}</td><td>${r.turno}</td><td><button class="mini-del" data-id="${r.id||''}" title="Apagar registro">🗑️</button></td></tr>
   `).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>apagarRegistro(b.dataset.id));
+  });
 }
 
 document.getElementById("btnExportCsv").addEventListener("click", ()=>{
