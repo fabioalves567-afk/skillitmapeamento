@@ -222,9 +222,17 @@ canvas.chart{width:100%; height:180px;}
 
 <!-- DASHBOARD -->
 <section class="view" id="view-dashboard">
+  <div class="card" style="margin-bottom:12px;">
+    <label style="margin-top:0;">Período do Dashboard</label>
+    <div class="chip-group" id="chipPeriodoDashboard">
+      <button type="button" class="chip active" data-periodo="diario">Diário (hoje)</button>
+      <button type="button" class="chip" data-periodo="semanal">Semanal (7 dias)</button>
+      <button type="button" class="chip" data-periodo="mensal">Mensal (30 dias)</button>
+    </div>
+  </div>
   <div class="kpi-grid">
-    <div class="kpi b-blue"><div class="bar"></div><div class="label">Retrabalhos hoje</div><div class="value" id="kpiHoje">0</div></div>
-    <div class="kpi b-blue"><div class="bar"></div><div class="label">Retrabalhos semana</div><div class="value" id="kpiSemana">0</div></div>
+    <div class="kpi b-blue"><div class="bar"></div><div class="label" id="kpiPeriodoLabel">Total no período</div><div class="value" id="kpiHoje">0</div></div>
+    <div class="kpi b-blue"><div class="bar"></div><div class="label">Média por dia no período</div><div class="value" id="kpiSemana">0</div></div>
     <div class="kpi b-red"><div class="bar"></div><div class="label">Skillit mais crítica</div><div class="value small" id="kpiSkillitCritica">—</div></div>
     <div class="kpi b-red"><div class="bar"></div><div class="label">Elefante mais crítico</div><div class="value small" id="kpiElefanteCritico">—</div></div>
     <div class="kpi b-orange"><div class="bar"></div><div class="label">Componente crítico</div><div class="value small" id="kpiComponenteCritico">—</div></div>
@@ -290,6 +298,7 @@ canvas.chart{width:100%; height:180px;}
     <h2>➕ Registro de Retrabalho</h2>
     <label>OPRE</label>
     <input type="text" id="inpOpre" inputmode="numeric" placeholder="Número da OPRE">
+    <p id="ultimaOpreInfo" style="font-size:11.5px; color:var(--text-soft); margin:4px 0 0;">—</p>
 
     <div class="row">
       <div>
@@ -961,7 +970,17 @@ document.querySelectorAll("#chipModelo .chip").forEach(chip=>{
   });
 });
 
+function renderUltimaOpreInfo(){
+  const el = document.getElementById("ultimaOpreInfo");
+  if(!el) return;
+  const ultima = state.opreCiclo ? state.opreCiclo.ultimaOpre : null;
+  el.textContent = ultima !== null && ultima !== undefined
+    ? `Última OPRE registrada: ${String(ultima).padStart(3,"0")}`
+    : "Nenhuma OPRE registrada ainda";
+}
+
 function renderChipsRegistrar(){
+  renderUltimaOpreInfo();
   const cComp = document.getElementById("chipComponentes");
   cComp.innerHTML = "";
   state.componentes.forEach(c=>{
@@ -1427,45 +1446,59 @@ function contarPor(campo, lista){
   return map;
 }
 
+let dashboardPeriodoSelecionado = "diario";
+document.querySelectorAll("#chipPeriodoDashboard .chip").forEach(chip=>{
+  chip.addEventListener("click", ()=>{
+    dashboardPeriodoSelecionado = chip.dataset.periodo;
+    document.querySelectorAll("#chipPeriodoDashboard .chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+    renderDashboard();
+  });
+});
+
 function renderDashboard(){
   const hoje = nowParts().dataISO;
   const seteDiasAtras = new Date(Date.now() - 7*86400000).toISOString().slice(0,10);
-
   const doHoje = state.retrabalhos.filter(r=>r.data===hoje);
   const daSemana = state.retrabalhos.filter(r=>r.data >= seteDiasAtras);
 
-  document.getElementById("kpiHoje").textContent = doHoje.length;
-  document.getElementById("kpiSemana").textContent = daSemana.length;
+  const { inicioISO, fimISO, dias } = calcularIntervaloPeriodo(dashboardPeriodoSelecionado);
+  const filtrados = state.retrabalhos.filter(r=>r.data >= inicioISO && r.data <= fimISO);
 
-  const porSkillit = contarPor("skillit", state.retrabalhos);
+  const labelPeriodo = { diario:"Total hoje", semanal:"Total na semana", mensal:"Total no mês" }[dashboardPeriodoSelecionado];
+  document.getElementById("kpiPeriodoLabel").textContent = labelPeriodo;
+  document.getElementById("kpiHoje").textContent = filtrados.length;
+  document.getElementById("kpiSemana").textContent = (filtrados.length / dias).toFixed(1);
+
+  const porSkillit = contarPor("skillit", filtrados);
   const skillitCritica = Object.entries(porSkillit).sort((a,b)=>b[1]-a[1])[0];
   document.getElementById("kpiSkillitCritica").textContent = skillitCritica ? `Skillit ${skillitCritica[0]} (${skillitCritica[1]})` : "—";
 
-  const porElefante = contarPor("elefante", state.retrabalhos);
+  const porElefante = contarPor("elefante", filtrados);
   const elefanteCritico = Object.entries(porElefante).sort((a,b)=>b[1]-a[1])[0];
   document.getElementById("kpiElefanteCritico").textContent = elefanteCritico ? `Elefante ${elefanteCritico[0]} (${elefanteCritico[1]})` : "—";
 
-  const porComp = contarPor("componente", state.retrabalhos);
+  const porComp = contarPor("componente", filtrados);
   const compCritico = Object.entries(porComp).sort((a,b)=>b[1]-a[1])[0];
   document.getElementById("kpiComponenteCritico").textContent = compCritico ? `${compCritico[0]} (${compCritico[1]})` : "—";
 
-  const porLado = contarPor("lado", state.retrabalhos);
+  const porLado = contarPor("lado", filtrados);
   const ladoCritico = Object.entries(porLado).sort((a,b)=>b[1]-a[1])[0];
   document.getElementById("kpiLadoCritico").textContent = ladoCritico ? `${ladoCritico[0]} (${ladoCritico[1]})` : "—";
 
   const ultima = state.retrabalhos[0];
   document.getElementById("kpiUltima").textContent = ultima ? `${ultima.hora} — Sk.${ultima.skillit}` : "—";
 
-  renderAnaliseAutomatica(doHoje, daSemana, porSkillit);
+  renderAnaliseAutomatica(doHoje, daSemana, contarPor("skillit", state.retrabalhos));
 
-  drawBarChart("chartSkillit", contarPor("skillit", state.retrabalhos));
+  drawBarChart("chartSkillit", porSkillit);
   drawBarChart("chartElefante", porElefante);
-  drawBarChart("chartComponente", contarPor("componente", state.retrabalhos));
-  drawBarChart("chartLado", contarPor("lado", state.retrabalhos));
-  drawBarChart("chartDefeito", contarPor("defeito", state.retrabalhos));
-  drawBarChart("chartTurno", contarPor("turno", state.retrabalhos));
+  drawBarChart("chartComponente", porComp);
+  drawBarChart("chartLado", porLado);
+  drawBarChart("chartDefeito", contarPor("defeito", filtrados));
+  drawBarChart("chartTurno", contarPor("turno", filtrados));
 
-  // ocorrências por dia (últimos 14)
+  // ocorrências por dia (últimos 14 — sempre mostra a tendência recente, independente do período escolhido)
   const porDia = {};
   for(let i=13;i>=0;i--){
     const d = new Date(Date.now() - i*86400000).toISOString().slice(0,10);
@@ -1479,8 +1512,8 @@ function renderDashboard(){
 
   renderTop10("top10Skillit", porSkillit, "Skillit ");
   renderTop10("top10Elefante", porElefante, "Elefante ");
-  renderTop10("top10Defeito", contarPor("defeito", state.retrabalhos), "");
-  renderTop10("top10Componente", contarPor("componente", state.retrabalhos), "");
+  renderTop10("top10Defeito", contarPor("defeito", filtrados), "");
+  renderTop10("top10Componente", porComp, "");
 }
 
 function renderAnaliseAutomatica(doHoje, daSemana, porSkillit){
