@@ -8,6 +8,8 @@
 <!-- Firebase (Firestore) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<!-- jsPDF (geração de relatórios em PDF) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <style>
 :root{
@@ -208,8 +210,8 @@ canvas.chart{width:100%; height:180px;}
 </header>
 
 <nav class="tabs">
-  <button data-view="dashboard" class="active">📊 Dashboard</button>
-  <button data-view="registrar">➕ Registrar</button>
+  <button data-view="registrar" class="active">➕ Registrar</button>
+  <button data-view="dashboard">📊 Dashboard</button>
   <button data-view="heatmap">🗺️ Heat Map</button>
   <button data-view="pesquisar">🔍 Pesquisar</button>
   <button data-view="cadastros">⚙️ Cadastros</button>
@@ -219,7 +221,7 @@ canvas.chart{width:100%; height:180px;}
 <main>
 
 <!-- DASHBOARD -->
-<section class="view active" id="view-dashboard">
+<section class="view" id="view-dashboard">
   <div class="kpi-grid">
     <div class="kpi b-blue"><div class="bar"></div><div class="label">Retrabalhos hoje</div><div class="value" id="kpiHoje">0</div></div>
     <div class="kpi b-blue"><div class="bar"></div><div class="label">Retrabalhos semana</div><div class="value" id="kpiSemana">0</div></div>
@@ -283,7 +285,7 @@ canvas.chart{width:100%; height:180px;}
 </section>
 
 <!-- REGISTRAR -->
-<section class="view" id="view-registrar">
+<section class="view active" id="view-registrar">
   <div class="card">
     <h2>➕ Registro de Retrabalho</h2>
     <label>OPRE</label>
@@ -400,12 +402,24 @@ canvas.chart{width:100%; height:180px;}
   </div>
 
   <div class="card">
+    <h2>🅿️ Skillits Reserva <span class="cnt" id="cntSkillitsReserva"></span></h2>
+    <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">
+      Skillits paradas fora do ciclo, só entram se uma das 20 rodando quebrar. Ao trocar, atualize a posição correspondente lá em cima com o número da reserva usada.
+    </p>
+    <div class="row">
+      <input type="text" id="inpNovaSkillitReserva" placeholder="Nº da Skillit reserva">
+      <button class="btn btn-primary btn-sm" id="btnAddSkillitReserva">Adicionar</button>
+    </div>
+    <div id="listaSkillitsReserva" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
     <h2>🐘 Sequência dos Elefantes <span class="cnt" id="cntElefantes"></span></h2>
     <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">Suporte que transporta a carroceria pela linha de montagem.</p>
 
     <label>Gerar sequência automática (001, 002, 003...)</label>
     <div class="row">
-      <input type="number" id="inpQtdElefantes" min="1" placeholder="Quantidade total (ex: 310)">
+      <input type="number" id="inpQtdElefantes" min="1" placeholder="Quantidade total (ex: 301)">
       <button class="btn btn-outline btn-sm" id="btnGerarElefantes">Gerar</button>
     </div>
     <p style="font-size:11px; color:var(--text-soft); margin:4px 0 12px;">
@@ -422,12 +436,21 @@ canvas.chart{width:100%; height:180px;}
   </div>
 
   <div class="card">
+    <h2>🔄 Volta da Numeração de OPRE (001-999)</h2>
+    <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">
+      Como a OPRE volta pra 001 depois de 999, o app detecta automaticamente quando isso acontece (comparando com a última OPRE registrada) e ajusta o cálculo de Skillit/Elefante sozinho. Use o botão abaixo só se a detecção errar.
+    </p>
+    <p id="opreCicloInfo" style="font-size:12.5px; font-weight:600; color:var(--text);">—</p>
+    <button class="btn btn-outline btn-sm" id="btnResetarCiclo" style="width:100%;">Resetar contagem de voltas</button>
+  </div>
+
+  <div class="card">
     <h2>🔄 Calibração de OPRE Pulada</h2>
     <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">
       Quando uma OPRE não existir e o número for pulado na linha, informe uma OPRE conhecida do dia e a Skillit/Elefante reais que ela correspondeu. O cálculo passa a usar esse ponto como referência.
     </p>
     <label>OPRE conhecida</label>
-    <input type="text" id="inpCalibOpre" inputmode="numeric" placeholder="Ex: 4587">
+    <input type="text" id="inpCalibOpre" inputmode="numeric" placeholder="Ex: 034">
     <label>Skillit correspondente</label>
     <select id="selCalibSkillit"></select>
     <label>Elefante correspondente</label>
@@ -482,6 +505,21 @@ canvas.chart{width:100%; height:180px;}
     </p>
     <button class="btn btn-dark" id="btnExportCsv">⬇️ Exportar CSV</button>
     <button class="btn btn-outline" id="btnImprimir">🖨️ Imprimir</button>
+  </div>
+
+  <div class="card">
+    <h2>📊 Relatório PDF — Skillits &amp; Tanque de Combustível</h2>
+    <p style="font-size:12.5px; color:var(--text-soft); margin-bottom:10px;">
+      Dashboard completo em PDF: visão geral das Skillits + análise do Tanque de Combustível por posição, no período escolhido.
+    </p>
+    <label>Período</label>
+    <div class="chip-group" id="chipPeriodoPdf">
+      <button type="button" class="chip active" data-periodo="diario">Diário (hoje)</button>
+      <button type="button" class="chip" data-periodo="semanal">Semanal (7 dias)</button>
+      <button type="button" class="chip" data-periodo="mensal">Mensal (30 dias)</button>
+    </div>
+    <button class="btn btn-primary" id="btnGerarPdf" style="margin-top:12px;">📄 Baixar Relatório PDF</button>
+    <button class="btn btn-outline" id="btnEnviarPdfWhats">📲 Enviar PDF por WhatsApp</button>
   </div>
 
   <div class="card">
@@ -593,6 +631,7 @@ const STORAGE_KEY = "skillit_tracker_v1";
 
 const state = {
   skillits: [],      // [{posicao, skillit}]
+  skillitsReserva: [], // [nº da skillit] — fora do ciclo, só entram se uma das 20 rodando quebrar
   elefantes: [],     // [{posicao, elefante}]  — suporte que transporta a carroceria pela linha
   componentes: [],   // [{nome, lados:[...]}]
   defeitos: [],      // [nome]
@@ -600,7 +639,8 @@ const state = {
   limiteAlerta: 5,
   filtroAtivo: null,
   heatmapModo: "skillit", // "skillit" | "elefante"
-  calibracao: { opre: null, skillit: null, elefante: null }, // ponto de referência quando uma OPRE é pulada
+  calibracao: { opre: null, skillit: null, elefante: null }, // ponto de referência quando uma OPRE é pulada (opre aqui é o valor GLOBAL, ver calcularOpreGlobal)
+  opreCiclo: { voltas: 0, ultimaOpre: null }, // rastreia quantas vezes a numeração de OPRE já deu a volta (999→001)
   pessoas: [],     // [{nome, papel}] — equipe cadastrada (papel: Monitor/Líder/Manutenção/Supervisor/Gerente), mostrada no painel de presença
   presenca: {}     // {nome: {nome, ts}} — heartbeat de quem está online, via Firestore
 };
@@ -608,10 +648,10 @@ const state = {
 // seed padrão (usado apenas se não houver nada salvo ainda)
 function seedPadrao(){
   if(state.skillits.length === 0){
-    for(let i=1;i<=22;i++) state.skillits.push({posicao:i, skillit:String(i).padStart(2,"0")});
+    for(let i=1;i<=20;i++) state.skillits.push({posicao:i, skillit:String(i).padStart(2,"0")});
   }
   if(state.elefantes.length === 0){
-    for(let i=1;i<=310;i++) state.elefantes.push({posicao:i, elefante:String(i).padStart(3,"0")});
+    for(let i=1;i<=301;i++) state.elefantes.push({posicao:i, elefante:String(i).padStart(3,"0")});
   }
   if(state.pessoas.length === 0){
     state.pessoas = [
@@ -676,12 +716,14 @@ function attachRealtimeListeners(){
     if(doc.exists){
       const d = doc.data();
       if(d.skillits) state.skillits = d.skillits;
+      if(d.skillitsReserva) state.skillitsReserva = d.skillitsReserva;
       if(d.elefantes) state.elefantes = d.elefantes;
       if(d.componentes) state.componentes = d.componentes;
       if(d.defeitos) state.defeitos = d.defeitos;
       if(d.limiteAlerta) state.limiteAlerta = d.limiteAlerta;
       if(d.calibracao) state.calibracao = d.calibracao;
       if(d.pessoas) state.pessoas = d.pessoas;
+      if(d.opreCiclo) state.opreCiclo = d.opreCiclo;
       renderAll();
     }
   });
@@ -701,12 +743,14 @@ function persistConfig(){
   if(firestoreReady){
     db.collection("configuracoes").doc("geral").set({
       skillits: state.skillits,
+      skillitsReserva: state.skillitsReserva,
       elefantes: state.elefantes,
       componentes: state.componentes,
       defeitos: state.defeitos,
       limiteAlerta: state.limiteAlerta,
       calibracao: state.calibracao,
-      pessoas: state.pessoas
+      pessoas: state.pessoas,
+      opreCiclo: state.opreCiclo
     }, {merge:true}).catch(e=>console.error(e));
   }else{
     renderAll();
@@ -742,37 +786,76 @@ function apagarRegistro(id){
 /* =========================================================
    CÁLCULO DA SKILLIT / ELEFANTE — função isolada, sem valores fixos
    Suporta calibração: quando uma OPRE é pulada na linha, o ciclo
-   simples (OPRE=1 → posição 1) desalinha. Se houver uma calibração
-   salva (uma OPRE conhecida + a Skillit/Elefante real correspondente),
-   o deslocamento é calculado a partir desse ponto de referência em
-   vez de assumir a OPRE 1 como início do ciclo.
-   ========================================================= */
-function calcularPorSequencia(opre, sequencia, campoValor, valorCalibrado, opreCalibrado){
-  const qtd = sequencia.length;
-  if(qtd === 0 || !opre) return null;
-  const opreNum = parseInt(String(opre).replace(/\D/g,""), 10);
-  if(isNaN(opreNum)) return null;
+   simples desalinha. Se houver uma calibração salva (uma OPRE
+   conhecida + a Skillit/Elefante real correspondente), o
+   deslocamento é calculado a partir desse ponto de referência.
 
+   Suporta também a VOLTA da numeração de OPRE (001 a 999, depois
+   volta pra 001). Como nem 20 (Skillits) nem 301 (Elefantes) são
+   múltiplos de 999, tratar a OPRE só pelo número exibido (1 a 999)
+   faz o ciclo desalinhar toda vez que a numeração dá a volta. Por
+   isso o app converte a OPRE pra um número "global" contínuo:
+   global = (voltas_já_dadas × 999) + número_da_OPRE.
+   As voltas são detectadas automaticamente: se a OPRE digitada for
+   bem menor que a última registrada, entende-se que a numeração deu
+   a volta (999 → 001) e incrementa o contador — que fica salvo e
+   sincronizado no Firestore, valendo pra todos os dispositivos.
+   ========================================================= */
+const TAMANHO_CICLO_OPRE = 999;
+const LIMIAR_QUEDA_VOLTA = 500; // queda maior que isso = considera nova volta, não erro de digitação
+
+function calcularOpreGlobal(opreNum, comprometer){
+  let voltas = state.opreCiclo.voltas || 0;
+  const ultima = state.opreCiclo.ultimaOpre;
+  let novaVolta = false;
+
+  if(ultima !== null && ultima !== undefined && opreNum < ultima && (ultima - opreNum) > LIMIAR_QUEDA_VOLTA){
+    voltas += 1;
+    novaVolta = true;
+  }
+
+  const global = voltas * TAMANHO_CICLO_OPRE + opreNum;
+
+  if(comprometer){
+    const mudou = (voltas !== state.opreCiclo.voltas) || (state.opreCiclo.ultimaOpre !== opreNum);
+    state.opreCiclo.voltas = voltas;
+    state.opreCiclo.ultimaOpre = opreNum;
+    if(mudou) persistConfig();
+    if(novaVolta) toast(`🔄 Nova volta da numeração de OPRE detectada (999→001) — recalculando automaticamente`);
+  }
+
+  return { global, novaVolta };
+}
+
+function calcularPorSequenciaGlobal(opreGlobal, sequencia, campoValor, valorCalibrado, opreCalibradoGlobal){
+  const qtd = sequencia.length;
+  if(qtd === 0 || opreGlobal === null || isNaN(opreGlobal)) return null;
   const seqOrdenada = [...sequencia].sort((a,b)=>a.posicao-b.posicao);
 
-  if(opreCalibrado !== null && opreCalibrado !== undefined && valorCalibrado){
+  if(opreCalibradoGlobal !== null && opreCalibradoGlobal !== undefined && valorCalibrado){
     const idxRef = seqOrdenada.findIndex(s => String(s[campoValor]) === String(valorCalibrado));
     if(idxRef !== -1){
-      const delta = opreNum - parseInt(opreCalibrado, 10);
+      const delta = opreGlobal - opreCalibradoGlobal;
       const idx = (((idxRef + delta) % qtd) + qtd) % qtd;
       return seqOrdenada[idx][campoValor];
     }
   }
-  // sem calibração: ciclo simples assumindo OPRE 1 = primeira posição da sequência
-  const idx = (((opreNum - 1) % qtd) + qtd) % qtd;
+  const idx = (((opreGlobal - 1) % qtd) + qtd) % qtd;
   return seqOrdenada[idx][campoValor];
 }
 
+// Uso em preview (não grava a volta) — chamadas repetidas enquanto o operador digita
 function calcularSkillit(opre){
-  return calcularPorSequencia(opre, state.skillits, "skillit", state.calibracao.skillit, state.calibracao.opre);
+  const opreNum = parseInt(String(opre).replace(/\D/g,""), 10);
+  if(isNaN(opreNum)) return null;
+  const { global } = calcularOpreGlobal(opreNum, false);
+  return calcularPorSequenciaGlobal(global, state.skillits, "skillit", state.calibracao.skillit, state.calibracao.opre);
 }
 function calcularElefante(opre){
-  return calcularPorSequencia(opre, state.elefantes, "elefante", state.calibracao.elefante, state.calibracao.opre);
+  const opreNum = parseInt(String(opre).replace(/\D/g,""), 10);
+  if(isNaN(opreNum)) return null;
+  const { global } = calcularOpreGlobal(opreNum, false);
+  return calcularPorSequenciaGlobal(global, state.elefantes, "elefante", state.calibracao.elefante, state.calibracao.opre);
 }
 
 /* =========================================================
@@ -948,9 +1031,12 @@ document.getElementById("btnSalvarRetrabalho").addEventListener("click", ()=>{
     if(selecionado.lados.length===0){ toast("Selecione ao menos um lado"); return; }
     if(!selecionado.defeito){ toast("Selecione o defeito"); return; }
   }
-  const sk = calcularSkillit(opre);
-  if(!sk){ toast("Cadastre a sequência de Skillits primeiro"); return; }
-  const elf = calcularElefante(opre);
+  const opreNum = parseInt(String(opre).replace(/\D/g,""), 10);
+  if(isNaN(opreNum)){ toast("OPRE inválida"); return; }
+  if(state.skillits.length===0){ toast("Cadastre a sequência de Skillits primeiro"); return; }
+  const { global: opreGlobal } = calcularOpreGlobal(opreNum, true); // calcula e grava a volta (se houver) UMA vez aqui
+  const sk = calcularPorSequenciaGlobal(opreGlobal, state.skillits, "skillit", state.calibracao.skillit, state.calibracao.opre);
+  const elf = calcularPorSequenciaGlobal(opreGlobal, state.elefantes, "elefante", state.calibracao.elefante, state.calibracao.opre);
 
   const n = nowParts();
   const registro = {
@@ -1023,6 +1109,33 @@ function renderListaSkillits(){
   });
 }
 
+function renderListaSkillitsReserva(){
+  const el = document.getElementById("listaSkillitsReserva");
+  document.getElementById("cntSkillitsReserva").textContent = `(${state.skillitsReserva.length})`;
+  if(state.skillitsReserva.length===0){ el.innerHTML='<div class="empty-state">Nenhuma reserva cadastrada</div>'; return; }
+  el.innerHTML = state.skillitsReserva.map(sk=>`
+    <div class="list-item">
+      <span>🅿️ Skillit ${sk}</span>
+      <button class="mini-del" data-sk="${sk}">🗑️</button>
+    </div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.skillitsReserva = state.skillitsReserva.filter(sk=>sk!==b.dataset.sk);
+      persistConfig(); toast("Removido");
+    });
+  });
+}
+
+document.getElementById("btnAddSkillitReserva").addEventListener("click", ()=>{
+  const sk = document.getElementById("inpNovaSkillitReserva").value.trim();
+  if(!sk){ toast("Informe o número da Skillit"); return; }
+  if(state.skillitsReserva.includes(sk)){ toast("Já cadastrada"); return; }
+  state.skillitsReserva.push(sk);
+  document.getElementById("inpNovaSkillitReserva").value = "";
+  persistConfig();
+  toast("Reserva adicionada");
+});
+
 document.getElementById("btnGerarElefantes").addEventListener("click", ()=>{
   const qtd = parseInt(document.getElementById("inpQtdElefantes").value, 10);
   if(!qtd || qtd < 1){ toast("Informe a quantidade total"); return; }
@@ -1077,9 +1190,19 @@ function renderSelectsCalibracao(){
 
   const c = state.calibracao;
   const infoEl = document.getElementById("calibracaoAtual");
-  infoEl.textContent = (c && c.opre)
-    ? `Calibração atual: OPRE ${c.opre} = Skillit ${c.skillit} / Elefante ${c.elefante}`
+  const rotuloOpre = (c && c.opreLabel) ? c.opreLabel : (c ? c.opre : null);
+  infoEl.textContent = (c && c.opre !== null && c.opre !== undefined)
+    ? `Calibração atual: OPRE ${rotuloOpre} = Skillit ${c.skillit} / Elefante ${c.elefante}`
     : "Nenhuma calibração salva — usando ciclo simples (OPRE 1 = primeira posição).";
+
+  const volta = state.opreCiclo ? state.opreCiclo.voltas : 0;
+  const ultimaOpre = state.opreCiclo ? state.opreCiclo.ultimaOpre : null;
+  const infoVolta = document.getElementById("opreCicloInfo");
+  if(infoVolta){
+    infoVolta.textContent = ultimaOpre !== null
+      ? `Volta atual da numeração: ${volta + 1}ª (última OPRE vista: ${String(ultimaOpre).padStart(3,"0")})`
+      : "Ainda nenhuma OPRE registrada — a volta será detectada automaticamente.";
+  }
 }
 
 document.getElementById("btnSalvarCalibracao").addEventListener("click", ()=>{
@@ -1088,9 +1211,19 @@ document.getElementById("btnSalvarCalibracao").addEventListener("click", ()=>{
   const elefante = document.getElementById("selCalibElefante").value;
   if(!opre){ toast("Informe a OPRE conhecida"); return; }
   if(!skillit || !elefante){ toast("Cadastre Skillits e Elefantes primeiro"); return; }
-  state.calibracao = { opre: parseInt(opre,10), skillit, elefante };
+  const opreNum = parseInt(opre, 10);
+  if(isNaN(opreNum)){ toast("OPRE inválida"); return; }
+  const { global } = calcularOpreGlobal(opreNum, true); // também atualiza a referência de volta
+  state.calibracao = { opre: global, opreLabel: opreNum, skillit, elefante };
   persistConfig();
   toast("Calibração salva");
+});
+
+document.getElementById("btnResetarCiclo").addEventListener("click", ()=>{
+  if(!confirm("Resetar a contagem de voltas da OPRE? Use só se a detecção automática errou.")) return;
+  state.opreCiclo = { voltas: 0, ultimaOpre: null };
+  persistConfig();
+  toast("Contagem de voltas resetada");
 });
 
 document.getElementById("btnAddComponente").addEventListener("click", ()=>{
@@ -1241,6 +1374,7 @@ document.getElementById("btnAplicarFiltro").addEventListener("click", ()=>{
    ========================================================= */
 function renderAll(){
   renderListaSkillits();
+  renderListaSkillitsReserva();
   renderListaElefantes();
   renderSelectsCalibracao();
   renderPresenca();
@@ -1524,12 +1658,14 @@ document.getElementById("btnBackupJson").addEventListener("click", ()=>{
     versao: 1,
     dataExportacao: new Date().toISOString(),
     skillits: state.skillits,
+    skillitsReserva: state.skillitsReserva,
     elefantes: state.elefantes,
     componentes: state.componentes,
     defeitos: state.defeitos,
     limiteAlerta: state.limiteAlerta,
     calibracao: state.calibracao,
-    pessoas: state.pessoas
+    pessoas: state.pessoas,
+    opreCiclo: state.opreCiclo
   };
   const blob = new Blob([JSON.stringify(backup, null, 2)], {type:"application/json"});
   const url = URL.createObjectURL(blob);
@@ -1556,12 +1692,14 @@ document.getElementById("inpRestaurarBackup").addEventListener("change", (e)=>{
         return;
       }
       if(backup.skillits) state.skillits = backup.skillits;
+      if(backup.skillitsReserva) state.skillitsReserva = backup.skillitsReserva;
       if(backup.elefantes) state.elefantes = backup.elefantes;
       if(backup.componentes) state.componentes = backup.componentes;
       if(backup.defeitos) state.defeitos = backup.defeitos;
       if(backup.limiteAlerta) state.limiteAlerta = backup.limiteAlerta;
       if(backup.calibracao) state.calibracao = backup.calibracao;
       if(backup.pessoas) state.pessoas = backup.pessoas;
+      if(backup.opreCiclo) state.opreCiclo = backup.opreCiclo;
       persistConfig();
       toast(`✅ Backup de ${backup.dataExportacao ? backup.dataExportacao.slice(0,10) : "?"} restaurado`);
     }catch(err){
@@ -1571,6 +1709,250 @@ document.getElementById("inpRestaurarBackup").addEventListener("change", (e)=>{
   };
   reader.readAsText(file);
   e.target.value = "";
+});
+
+/* =========================================================
+   RELATÓRIO PDF — Skillits & Tanque de Combustível
+   ========================================================= */
+let periodoPdfSelecionado = "diario";
+document.querySelectorAll("#chipPeriodoPdf .chip").forEach(chip=>{
+  chip.addEventListener("click", ()=>{
+    periodoPdfSelecionado = chip.dataset.periodo;
+    document.querySelectorAll("#chipPeriodoPdf .chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+  });
+});
+
+function calcularIntervaloPeriodo(periodo){
+  const hoje = new Date();
+  const fimISO = nowParts().dataISO;
+  let dias = 1;
+  let label = "Diário — Hoje";
+  if(periodo === "semanal"){ dias = 7; label = "Semanal — Últimos 7 dias"; }
+  if(periodo === "mensal"){ dias = 30; label = "Mensal — Últimos 30 dias"; }
+  const inicioDate = new Date(hoje.getTime() - (dias-1)*86400000);
+  const inicioISO = inicioDate.toISOString().slice(0,10);
+  return { inicioISO, fimISO, label, dias };
+}
+
+function criarCanvasPagina(){
+  const W = 794, H = 1123; // proporção A4 em px (96dpi)
+  const canvas = document.createElement("canvas");
+  const dpr = 2; // renderiza em alta resolução pra ficar nítido no PDF
+  canvas.width = W*dpr; canvas.height = H*dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle = "#f2f4f8";
+  ctx.fillRect(0,0,W,H);
+  return { canvas, ctx, W, H };
+}
+
+function desenharCabecalhoPdf(ctx, W, titulo, subtitulo){
+  const grad = ctx.createLinearGradient(0,0,W,120);
+  grad.addColorStop(0, "#001e50");
+  grad.addColorStop(1, "#0040c1");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,W,120);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.font = "bold 26px Segoe UI, sans-serif";
+  ctx.fillText("VW Skillit Tracker", 36, 48);
+  ctx.font = "14px Segoe UI, sans-serif";
+  ctx.globalAlpha = 0.85;
+  ctx.fillText(titulo, 36, 74);
+  ctx.font = "12px Segoe UI, sans-serif";
+  ctx.fillText(subtitulo, 36, 96);
+  ctx.globalAlpha = 1;
+}
+
+function desenharKpiCard(ctx, x, y, w, h, label, valor, cor, valorFontSize){
+  ctx.fillStyle = "#ffffff";
+  roundRectPath(ctx, x, y, w, h, 10);
+  ctx.fill();
+  ctx.fillStyle = cor;
+  ctx.fillRect(x, y, 5, h);
+  ctx.fillStyle = "#5a6072";
+  ctx.font = "bold 10.5px Segoe UI, sans-serif";
+  wrapText(ctx, label, x+18, y+22, w-30, 13);
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = `bold ${valorFontSize||24}px Segoe UI, sans-serif`;
+  ctx.fillText(String(valor), x+18, y+h-16);
+}
+
+function desenharBarrasPdf(ctx, x, y, w, h, dataMap, corBase){
+  const entries = Object.entries(dataMap).sort((a,b)=>b[1]-a[1]).slice(0,12);
+  ctx.fillStyle = "#ffffff";
+  roundRectPath(ctx, x, y, w, h, 10);
+  ctx.fill();
+  if(entries.length===0){
+    ctx.fillStyle = "#94a0bd";
+    ctx.font = "13px Segoe UI, sans-serif";
+    ctx.fillText("Sem dados no período", x+20, y+h/2);
+    return;
+  }
+  const max = Math.max(...entries.map(e=>e[1]), 1);
+  const padTop = 24, padBottom = 30, padSide = 24;
+  const areaW = w - padSide*2, areaH = h - padTop - padBottom;
+  const barGap = 8;
+  const barW = Math.max((areaW/entries.length) - barGap, 8);
+  entries.forEach(([label,val],i)=>{
+    const bx = x + padSide + i*(barW+barGap);
+    const barH = (val/max) * areaH;
+    const by = y + padTop + (areaH - barH);
+    ctx.fillStyle = corBase;
+    roundRectPath(ctx, bx, by, barW, barH, 3);
+    ctx.fill();
+    ctx.fillStyle = "#1a1a2e";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(val, bx+barW/2, by-6);
+    ctx.fillStyle = "#5a6072";
+    ctx.font = "10px Segoe UI, sans-serif";
+    const lbl = String(label).length>6 ? String(label).slice(0,5)+"…" : label;
+    ctx.fillText(lbl, bx+barW/2, y+h-12);
+    ctx.textAlign = "left";
+  });
+}
+
+function desenharTabelaPdf(ctx, x, y, w, titulo, colunas, linhas){
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = "bold 14px Segoe UI, sans-serif";
+  ctx.fillText(titulo, x, y);
+  y += 14;
+
+  const rowH = 26;
+  const colW = w / colunas.length;
+
+  ctx.fillStyle = "#0040c1";
+  roundRectPath(ctx, x, y, w, rowH, 6);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 11px Segoe UI, sans-serif";
+  colunas.forEach((c,i)=>{ ctx.fillText(c, x + i*colW + 10, y + 17); });
+  y += rowH;
+
+  linhas.forEach((linha, idx)=>{
+    ctx.fillStyle = idx % 2 === 0 ? "#ffffff" : "#f2f4f8";
+    ctx.fillRect(x, y, w, rowH);
+    ctx.fillStyle = "#1a1a2e";
+    ctx.font = "11.5px Segoe UI, sans-serif";
+    linha.forEach((val,i)=>{ ctx.fillText(String(val), x + i*colW + 10, y + 17); });
+    y += rowH;
+  });
+
+  return y;
+}
+
+function montarRelatorioPDF(){
+  if(typeof jspdf === "undefined"){ toast("Biblioteca de PDF não carregou — verifique a conexão"); return null; }
+  const { jsPDF } = jspdf;
+  const { inicioISO, fimISO, label } = calcularIntervaloPeriodo(periodoPdfSelecionado);
+  const doHoje = state.retrabalhos.filter(r => r.data >= inicioISO && r.data <= fimISO);
+  const doTanque = doHoje.filter(r => r.componente === "Tanque de Combustível");
+
+  const porSkillit = contarPor("skillit", doHoje);
+  const skillitTop = Object.entries(porSkillit).sort((a,b)=>b[1]-a[1])[0];
+  const porPosicaoTanque = contarPor("lado", doTanque);
+  const porDefeitoTanque = contarPor("defeito", doTanque);
+  const posicaoTanqueTop = Object.entries(porPosicaoTanque).sort((a,b)=>b[1]-a[1])[0];
+
+  const doc = new jsPDF({ unit:"px", format:[794,1123], hotfixes:["px_scaling"] });
+
+  // ---------- PÁGINA 1 — Capa e KPIs gerais ----------
+  const p1 = criarCanvasPagina();
+  desenharCabecalhoPdf(p1.ctx, p1.W, `Relatório ${label}`, `Gerado em ${nowParts().dataBR} às ${nowParts().hora}  ·  Período: ${inicioISO} a ${fimISO}`);
+  let y = 150;
+  desenharKpiCard(p1.ctx, 36, y, 340, 100, "TOTAL DE RETRABALHOS NO PERÍODO", doHoje.length, "#0040c1", 40);
+  desenharKpiCard(p1.ctx, 400, y, 358, 100, "SKILLIT MAIS CRÍTICA", skillitTop ? `Skillit ${skillitTop[0]} (${skillitTop[1]})` : "Sem ocorrências", "#d50000", 18);
+  y += 118;
+  desenharKpiCard(p1.ctx, 36, y, 340, 100, "RETRABALHOS NO TANQUE DE COMBUSTÍVEL", doTanque.length, "#ff6d00", 40);
+  desenharKpiCard(p1.ctx, 400, y, 358, 100, "POSIÇÃO MAIS CRÍTICA (TANQUE)", posicaoTanqueTop ? `Posição ${posicaoTanqueTop[0]} (${posicaoTanqueTop[1]})` : "Sem ocorrências", "#ff6d00", 18);
+  y += 140;
+  p1.ctx.fillStyle = "#1a1a2e";
+  p1.ctx.font = "bold 15px Segoe UI, sans-serif";
+  p1.ctx.fillText("Retrabalhos por Skillit (Top 12)", 36, y);
+  y += 14;
+  desenharBarrasPdf(p1.ctx, 36, y, 722, 260, porSkillit, "#0040c1");
+  y += 284;
+  p1.ctx.fillStyle = "#1a1a2e";
+  p1.ctx.font = "bold 15px Segoe UI, sans-serif";
+  p1.ctx.fillText("Retrabalhos por Posição do Tanque de Combustível", 36, y);
+  y += 14;
+  desenharBarrasPdf(p1.ctx, 36, y, 722, 200, porPosicaoTanque, "#ff6d00");
+  p1.ctx.fillStyle = "#94a0bd";
+  p1.ctx.font = "11px Segoe UI, sans-serif";
+  p1.ctx.fillText("Página 1 de 3 — Visão Geral", 36, p1.H-20);
+
+  // ---------- PÁGINA 2 — Detalhe Skillit ----------
+  const p2 = criarCanvasPagina();
+  desenharCabecalhoPdf(p2.ctx, p2.W, "Detalhamento — Skillits", `Ranking completo de retrabalhos por Skillit no período ${label.toLowerCase()}`);
+  y = 150;
+  const rankingSkillit = Object.entries(porSkillit).sort((a,b)=>b[1]-a[1]);
+  const pctSkillit = doHoje.length || 1;
+  const linhasSkillit = rankingSkillit.slice(0,18).map(([sk,qtd],i)=>[`${i+1}º`, `Skillit ${sk}`, qtd, `${((qtd/pctSkillit)*100).toFixed(1)}%`]);
+  y = desenharTabelaPdf(p2.ctx, 36, y, 722, "Ranking de Skillits por Volume de Retrabalho", ["#","Skillit","Qtde","% do total"], linhasSkillit.length ? linhasSkillit : [["—","Sem dados no período","—","—"]]);
+  p2.ctx.fillStyle = "#94a0bd";
+  p2.ctx.font = "11px Segoe UI, sans-serif";
+  p2.ctx.fillText("Página 2 de 3 — Detalhamento Skillits", 36, p2.H-20);
+
+  // ---------- PÁGINA 3 — Tanque de Combustível por Posição ----------
+  const p3 = criarCanvasPagina();
+  desenharCabecalhoPdf(p3.ctx, p3.W, "Detalhamento — Tanque de Combustível", `Retrabalhos por posição no período ${label.toLowerCase()}`);
+  y = 150;
+  p3.ctx.fillStyle = "#1a1a2e";
+  p3.ctx.font = "bold 15px Segoe UI, sans-serif";
+  p3.ctx.fillText("Retrabalhos por Posição", 36, y);
+  y += 14;
+  desenharBarrasPdf(p3.ctx, 36, y, 722, 200, porPosicaoTanque, "#ff6d00");
+  y += 224;
+  const linhasPosicao = Object.entries(porPosicaoTanque).sort((a,b)=>b[1]-a[1]).map(([pos,qtd])=>[`Posição ${pos}`, qtd, `${((qtd/(doTanque.length||1))*100).toFixed(1)}%`]);
+  y = desenharTabelaPdf(p3.ctx, 36, y, 722, "Ranking por Posição", ["Posição","Qtde","% do Tanque"], linhasPosicao.length ? linhasPosicao : [["—","—","—"]]);
+  y += 30;
+  const linhasDefeitoTanque = Object.entries(porDefeitoTanque).sort((a,b)=>b[1]-a[1]).map(([d,qtd])=>[d, qtd]);
+  desenharTabelaPdf(p3.ctx, 36, y, 722, "Tipos de Defeito — Tanque de Combustível", ["Defeito","Qtde"], linhasDefeitoTanque.length ? linhasDefeitoTanque : [["Sem dados no período","—"]]);
+  p3.ctx.fillStyle = "#94a0bd";
+  p3.ctx.font = "11px Segoe UI, sans-serif";
+  p3.ctx.fillText("Página 3 de 3 — Tanque de Combustível", 36, p3.H-20);
+
+  // ---------- Montar PDF ----------
+  [p1,p2,p3].forEach((pagina,i)=>{
+    if(i>0) doc.addPage([794,1123]);
+    doc.addImage(pagina.canvas.toDataURL("image/png"), "PNG", 0, 0, 794, 1123);
+  });
+
+  const nomeArquivo = `skillit_tracker_relatorio_${periodoPdfSelecionado}_${nowParts().dataISO}.pdf`;
+  return { doc, nomeArquivo };
+}
+
+document.getElementById("btnGerarPdf").addEventListener("click", ()=>{
+  const resultado = montarRelatorioPDF();
+  if(!resultado) return;
+  resultado.doc.save(resultado.nomeArquivo);
+  toast("📄 Relatório PDF baixado");
+});
+
+document.getElementById("btnEnviarPdfWhats").addEventListener("click", async ()=>{
+  const resultado = montarRelatorioPDF();
+  if(!resultado) return;
+  const { doc, nomeArquivo } = resultado;
+  const blob = doc.output("blob");
+  const file = new File([blob], nomeArquivo, {type:"application/pdf"});
+  let compartilhou = false;
+  if(navigator.share){
+    try{
+      if(!navigator.canShare || navigator.canShare({files:[file]})){
+        await navigator.share({files:[file], title:"VW Skillit Tracker — Relatório"});
+        compartilhou = true;
+      }
+    }catch(err){
+      if(err.name === "AbortError"){ compartilhou = true; } // usuário cancelou, não é erro
+    }
+  }
+  if(!compartilhou){
+    doc.save(nomeArquivo);
+    toast("PDF baixado — anexe manualmente no WhatsApp");
+    window.open("https://wa.me/", "_blank");
+  }
 });
 
 /* =========================================================
