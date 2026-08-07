@@ -123,6 +123,7 @@ textarea{resize:vertical; min-height:60px;}
 .btn-primary{background:var(--vw-blue); color:#fff;}
 .btn-dark{background:var(--gray); color:#fff;}
 .btn-outline{background:transparent; color:var(--vw-blue); border:1.5px solid var(--vw-blue);}
+.btn-send{background:var(--green); color:#fff;}
 .btn-sm{width:auto; padding:7px 12px; font-size:12px; margin-top:0;}
 .row{display:flex; gap:8px;}
 .row > *{flex:1;}
@@ -212,6 +213,7 @@ canvas.chart{width:100%; height:180px;}
 <nav class="tabs">
   <button data-view="registrar" class="active">➕ Registrar</button>
   <button data-view="dashboard">📊 Dashboard</button>
+  <button data-view="foco">🎯 Foco</button>
   <button data-view="heatmap">🗺️ Heat Map</button>
   <button data-view="pesquisar">🔍 Pesquisar</button>
   <button data-view="cadastros">⚙️ Cadastros</button>
@@ -228,6 +230,11 @@ canvas.chart{width:100%; height:180px;}
       <button type="button" class="chip active" data-periodo="diario">Diário (hoje)</button>
       <button type="button" class="chip" data-periodo="semanal">Semanal (7 dias)</button>
       <button type="button" class="chip" data-periodo="mensal">Mensal (30 dias)</button>
+      <button type="button" class="chip" data-periodo="personalizado">Personalizado</button>
+    </div>
+    <div id="dashPeriodoCustomRow" class="row" style="display:none; margin-top:10px;">
+      <div><label>De</label><input type="date" id="dashInicioCustom"></div>
+      <div><label>Até</label><input type="date" id="dashFimCustom"></div>
     </div>
   </div>
   <div class="kpi-grid">
@@ -247,6 +254,7 @@ canvas.chart{width:100%; height:180px;}
 
   <div class="card">
     <h2>Retrabalhos por Skillit</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa barra pra ver o detalhe (incl. Tanque de Combustível por posição)</p>
     <canvas class="chart" id="chartSkillit"></canvas>
   </div>
   <div class="card">
@@ -292,13 +300,81 @@ canvas.chart{width:100%; height:180px;}
   </div>
 </section>
 
+<!-- FOCO: SKILLIT + TANQUE DE COMBUSTÍVEL + ESCAPAMENTO -->
+<section class="view" id="view-foco">
+  <div class="card">
+    <label style="margin-top:0;">Período</label>
+    <div class="chip-group" id="chipPeriodoFoco">
+      <button type="button" class="chip active" data-periodo="diario">Diário (hoje)</button>
+      <button type="button" class="chip" data-periodo="semanal">Semanal (7 dias)</button>
+      <button type="button" class="chip" data-periodo="mensal">Mensal (30 dias)</button>
+      <button type="button" class="chip" data-periodo="personalizado">Personalizado</button>
+    </div>
+    <div id="focoPeriodoCustomRow" class="row" style="display:none; margin-top:10px;">
+      <div><label>De</label><input type="date" id="focoInicioCustom"></div>
+      <div><label>Até</label><input type="date" id="focoFimCustom"></div>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi b-blue"><div class="bar"></div><div class="label">Total Skillits</div><div class="value" id="kpiFocoSkillit">0</div></div>
+    <div class="kpi b-orange"><div class="bar"></div><div class="label">Tanque de Combustível</div><div class="value" id="kpiFocoTanque">0</div></div>
+    <div class="kpi b-red"><div class="bar"></div><div class="label">Escapamento</div><div class="value" id="kpiFocoEscape">0</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Retrabalhos por Skillit</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa barra pra ver o detalhe (incl. Tanque de Combustível por posição)</p>
+    <canvas class="chart" id="chartFocoSkillit"></canvas>
+  </div>
+  <div class="card">
+    <h2>🏆 Ranking Skillits</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa Skillit pra ver os retrabalhos registrados nela</p>
+    <div id="top10FocoSkillit"></div>
+  </div>
+
+  <div class="card">
+    <h2>Skillit — Retrabalhos por Posição (Lado)</h2>
+    <canvas class="chart" id="chartFocoSkillitLado"></canvas>
+  </div>
+  <div class="card">
+    <h2>🏆 Ranking por Posição — Todos os Skillits</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa posição pra ver os retrabalhos registrados nela (todos os componentes)</p>
+    <ul class="top-list" id="top10FocoSkillitLado"></ul>
+  </div>
+
+  <div class="card">
+    <h2>Tanque de Combustível por Posição</h2>
+    <canvas class="chart" id="chartFocoTanque"></canvas>
+  </div>
+  <div class="card">
+    <h2>🏆 Ranking Posições — Tanque de Combustível</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa posição pra ver os retrabalhos registrados nela</p>
+    <ul class="top-list" id="top10FocoTanque"></ul>
+  </div>
+
+  <div class="card">
+    <h2>Escapamento por Posição</h2>
+    <canvas class="chart" id="chartFocoEscape"></canvas>
+  </div>
+  <div class="card">
+    <h2>🏆 Ranking Posições — Escapamento</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa posição pra ver os retrabalhos registrados nela</p>
+    <ul class="top-list" id="top10FocoEscape"></ul>
+  </div>
+
+  <div class="card">
+    <button class="btn btn-send" id="btnEnviarFocoWhats">📲 Enviar Dashboard por WhatsApp</button>
+  </div>
+</section>
+
 <!-- REGISTRAR -->
 <section class="view active" id="view-registrar">
   <div class="card">
     <h2>➕ Registro de Retrabalho</h2>
     <label>OPRE</label>
     <input type="text" id="inpOpre" inputmode="numeric" placeholder="Número da OPRE">
-    <p id="ultimaOpreInfo" style="font-size:11.5px; color:var(--text-soft); margin:4px 0 0;">—</p>
+    <p id="ultimaOpreInfo" style="font-size:13px; font-weight:700; color:var(--text); margin:4px 0 0;">—</p>
 
     <div class="row">
       <div>
@@ -526,9 +602,14 @@ canvas.chart{width:100%; height:180px;}
       <button type="button" class="chip active" data-periodo="diario">Diário (hoje)</button>
       <button type="button" class="chip" data-periodo="semanal">Semanal (7 dias)</button>
       <button type="button" class="chip" data-periodo="mensal">Mensal (30 dias)</button>
+      <button type="button" class="chip" data-periodo="personalizado">Personalizado</button>
+    </div>
+    <div id="pdfPeriodoCustomRow" class="row" style="display:none; margin-top:10px;">
+      <div><label>De</label><input type="date" id="pdfInicioCustom"></div>
+      <div><label>Até</label><input type="date" id="pdfFimCustom"></div>
     </div>
     <button class="btn btn-primary" id="btnGerarPdf" style="margin-top:12px;">📄 Baixar Relatório PDF</button>
-    <button class="btn btn-outline" id="btnEnviarPdfWhats">📲 Enviar PDF por WhatsApp</button>
+    <button class="btn btn-send" id="btnEnviarPdfWhats">📲 Enviar PDF por WhatsApp</button>
   </div>
 
   <div class="card">
@@ -539,7 +620,7 @@ canvas.chart{width:100%; height:180px;}
     <button class="btn btn-dark" id="btnBackupJson">💾 Baixar Backup (.json)</button>
     <button class="btn btn-outline" id="btnRestaurarBackup">📂 Restaurar Backup</button>
     <input type="file" id="inpRestaurarBackup" accept="application/json" style="display:none;">
-    <button class="btn btn-primary" id="btnEnviarWhats">📲 Enviar Resumo do Dia por WhatsApp</button>
+    <button class="btn btn-send" id="btnEnviarWhats">📲 Enviar Resumo do Dia por WhatsApp</button>
   </div>
 
   <div class="card">
@@ -562,7 +643,22 @@ canvas.chart{width:100%; height:180px;}
       <h3 id="modalSkillitTitle">Skillit</h3>
       <button class="close-x" data-close="modalSkillit">✕</button>
     </div>
+    <button class="btn btn-send btn-sm" id="btnEnviarDetalheSkillitWhats" style="width:100%; margin-bottom:10px;">📲 Enviar este detalhe por WhatsApp</button>
     <div id="modalSkillitBody"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalDetalheSkillitImagem">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>📲 Detalhe da Skillit</h3>
+      <button class="close-x" data-close="modalDetalheSkillitImagem">✕</button>
+    </div>
+    <canvas id="canvasDetalheSkillit" style="width:100%; border-radius:10px; border:1px solid var(--border); display:block;"></canvas>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn btn-send" id="btnCompartilharDetalheSkillit">📲 Compartilhar no WhatsApp</button>
+      <button class="btn btn-outline" id="btnBaixarDetalheSkillit">⬇️ Baixar Imagem</button>
+    </div>
   </div>
 </div>
 
@@ -608,8 +704,22 @@ canvas.chart{width:100%; height:180px;}
     </div>
     <canvas id="canvasResumo" style="width:100%; border-radius:10px; border:1px solid var(--border); display:block;"></canvas>
     <div class="row" style="margin-top:12px;">
-      <button class="btn btn-primary" id="btnCompartilharResumo">📲 Compartilhar no WhatsApp</button>
+      <button class="btn btn-send" id="btnCompartilharResumo">📲 Compartilhar no WhatsApp</button>
       <button class="btn btn-outline" id="btnBaixarResumo">⬇️ Baixar Imagem</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalFocoImagem">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>🎯 Dashboard Foco</h3>
+      <button class="close-x" data-close="modalFocoImagem">✕</button>
+    </div>
+    <canvas id="canvasFoco" style="width:100%; border-radius:10px; border:1px solid var(--border); display:block;"></canvas>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn btn-send" id="btnCompartilharFoco">📲 Compartilhar no WhatsApp</button>
+      <button class="btn btn-outline" id="btnBaixarFoco">⬇️ Baixar Imagem</button>
     </div>
   </div>
 </div>
@@ -673,7 +783,6 @@ function seedPadrao(){
   if(state.componentes.length === 0){
     state.componentes = [
       {nome:"Motor", lados:["Direito","Esquerdo"]},
-      {nome:"Eixo Traseiro", lados:["Direito","Esquerdo"]},
       {nome:"Escapamento", lados:["Central","Dianteiro","Traseiro"]},
       {nome:"Tanque de Combustível", lados:["Direito","Esquerdo","Central"]},
       {nome:"Alavanca de Mudanças", lados:["Central"]}
@@ -871,10 +980,19 @@ function calcularElefante(opre){
    UTILITÁRIOS
    ========================================================= */
 function pad(n){ return String(n).padStart(2,"0"); }
+// IMPORTANTE: nunca usar toISOString() pra calcular "hoje" — ele retorna a data em UTC,
+// e no Brasil (UTC-3) isso faz a data virar "amanhã" a partir de ~21h locais, desalinhando
+// os filtros de "hoje/semana/mês" bem no fim do turno. Sempre usar a data LOCAL do aparelho.
+function dataLocalISO(d){
+  const y = d.getFullYear();
+  const m = String(d.getMonth()+1).padStart(2,"0");
+  const dia = String(d.getDate()).padStart(2,"0");
+  return `${y}-${m}-${dia}`;
+}
 function nowParts(){
   const d = new Date();
   return {
-    dataISO: d.toISOString().slice(0,10),
+    dataISO: dataLocalISO(d),
     dataBR: `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`,
     hora: `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
     turno: turnoAtual(d)
@@ -974,9 +1092,9 @@ function renderUltimaOpreInfo(){
   const el = document.getElementById("ultimaOpreInfo");
   if(!el) return;
   const ultima = state.opreCiclo ? state.opreCiclo.ultimaOpre : null;
-  el.textContent = ultima !== null && ultima !== undefined
-    ? `Última OPRE registrada: ${String(ultima).padStart(3,"0")}`
-    : "Nenhuma OPRE registrada ainda";
+  el.innerHTML = ultima !== null && ultima !== undefined
+    ? `<span style="font-weight:400; color:var(--text-soft);">Última OPRE registrada:</span> ${String(ultima).padStart(3,"0")}`
+    : `<span style="font-weight:400; color:var(--text-soft);">Nenhuma OPRE registrada ainda</span>`;
 }
 
 function renderChipsRegistrar(){
@@ -1405,6 +1523,7 @@ function renderAll(){
   renderFiltroSkillitOptions();
   renderUltimosRegistros();
   renderDashboard();
+  renderFoco();
   renderHeatmap();
   renderRelatorios();
 }
@@ -1452,20 +1571,37 @@ document.querySelectorAll("#chipPeriodoDashboard .chip").forEach(chip=>{
     dashboardPeriodoSelecionado = chip.dataset.periodo;
     document.querySelectorAll("#chipPeriodoDashboard .chip").forEach(c=>c.classList.remove("active"));
     chip.classList.add("active");
-    renderDashboard();
+    document.getElementById("dashPeriodoCustomRow").style.display = dashboardPeriodoSelecionado === "personalizado" ? "flex" : "none";
+    if(dashboardPeriodoSelecionado !== "personalizado") renderDashboard();
   });
 });
+document.getElementById("dashInicioCustom").addEventListener("change", ()=>{ if(dashboardPeriodoSelecionado==="personalizado") renderDashboard(); });
+document.getElementById("dashFimCustom").addEventListener("change", ()=>{ if(dashboardPeriodoSelecionado==="personalizado") renderDashboard(); });
+
+function intervaloDashboardAtual(){
+  if(dashboardPeriodoSelecionado === "personalizado"){
+    const hoje = nowParts().dataISO;
+    let inicioISO = document.getElementById("dashInicioCustom").value || hoje;
+    let fimISO = document.getElementById("dashFimCustom").value || hoje;
+    if(inicioISO > fimISO){ [inicioISO, fimISO] = [fimISO, inicioISO]; } // corrige se invertido
+    const dias = Math.max(1, Math.round((new Date(fimISO) - new Date(inicioISO)) / 86400000) + 1);
+    return { inicioISO, fimISO, dias, label: `Personalizado (${inicioISO} a ${fimISO})` };
+  }
+  return calcularIntervaloPeriodo(dashboardPeriodoSelecionado);
+}
 
 function renderDashboard(){
   const hoje = nowParts().dataISO;
-  const seteDiasAtras = new Date(Date.now() - 7*86400000).toISOString().slice(0,10);
+  const seteDiasAtras = dataLocalISO(new Date(Date.now() - 7*86400000));
   const doHoje = state.retrabalhos.filter(r=>r.data===hoje);
   const daSemana = state.retrabalhos.filter(r=>r.data >= seteDiasAtras);
 
-  const { inicioISO, fimISO, dias } = calcularIntervaloPeriodo(dashboardPeriodoSelecionado);
+  const { inicioISO, fimISO, dias } = intervaloDashboardAtual();
   const filtrados = state.retrabalhos.filter(r=>r.data >= inicioISO && r.data <= fimISO);
 
-  const labelPeriodo = { diario:"Total hoje", semanal:"Total na semana", mensal:"Total no mês" }[dashboardPeriodoSelecionado];
+  const labelPeriodo = dashboardPeriodoSelecionado === "personalizado"
+    ? "Total no período"
+    : { diario:"Total hoje", semanal:"Total na semana", mensal:"Total no mês" }[dashboardPeriodoSelecionado];
   document.getElementById("kpiPeriodoLabel").textContent = labelPeriodo;
   document.getElementById("kpiHoje").textContent = filtrados.length;
   document.getElementById("kpiSemana").textContent = (filtrados.length / dias).toFixed(1);
@@ -1491,7 +1627,7 @@ function renderDashboard(){
 
   renderAnaliseAutomatica(doHoje, daSemana, contarPor("skillit", state.retrabalhos));
 
-  drawBarChart("chartSkillit", porSkillit);
+  drawBarChart("chartSkillit", porSkillit, abrirDetalheDashboardSkillit);
   drawBarChart("chartElefante", porElefante);
   drawBarChart("chartComponente", porComp);
   drawBarChart("chartLado", porLado);
@@ -1501,7 +1637,7 @@ function renderDashboard(){
   // ocorrências por dia (últimos 14 — sempre mostra a tendência recente, independente do período escolhido)
   const porDia = {};
   for(let i=13;i>=0;i--){
-    const d = new Date(Date.now() - i*86400000).toISOString().slice(0,10);
+    const d = dataLocalISO(new Date(Date.now() - i*86400000));
     porDia[d.slice(5)] = 0;
   }
   state.retrabalhos.forEach(r=>{
@@ -1515,6 +1651,358 @@ function renderDashboard(){
   renderTop10("top10Defeito", contarPor("defeito", filtrados), "");
   renderTop10("top10Componente", porComp, "");
 }
+
+/* =========================================================
+   ABA FOCO — Skillit + Tanque de Combustível + Escapamento
+   ========================================================= */
+let focoPeriodoSelecionado = "diario";
+document.querySelectorAll("#chipPeriodoFoco .chip").forEach(chip=>{
+  chip.addEventListener("click", ()=>{
+    focoPeriodoSelecionado = chip.dataset.periodo;
+    document.querySelectorAll("#chipPeriodoFoco .chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+    document.getElementById("focoPeriodoCustomRow").style.display = focoPeriodoSelecionado === "personalizado" ? "flex" : "none";
+    if(focoPeriodoSelecionado !== "personalizado") renderFoco();
+  });
+});
+document.getElementById("focoInicioCustom").addEventListener("change", ()=>{ if(focoPeriodoSelecionado==="personalizado") renderFoco(); });
+document.getElementById("focoFimCustom").addEventListener("change", ()=>{ if(focoPeriodoSelecionado==="personalizado") renderFoco(); });
+
+function intervaloFocoAtual(){
+  if(focoPeriodoSelecionado === "personalizado"){
+    const hoje = nowParts().dataISO;
+    let inicioISO = document.getElementById("focoInicioCustom").value || hoje;
+    let fimISO = document.getElementById("focoFimCustom").value || hoje;
+    if(inicioISO > fimISO){ [inicioISO, fimISO] = [fimISO, inicioISO]; }
+    const dias = Math.max(1, Math.round((new Date(fimISO) - new Date(inicioISO)) / 86400000) + 1);
+    return { inicioISO, fimISO, dias, label: `Personalizado (${inicioISO} a ${fimISO})` };
+  }
+  return calcularIntervaloPeriodo(focoPeriodoSelecionado);
+}
+
+const COMPONENTES_FORA_DO_FOCO = ["Eixo Traseiro","Coxim","Quadro Auxiliar"];
+
+function dadosFoco(){
+  const { inicioISO, fimISO } = intervaloFocoAtual();
+  const filtrados = state.retrabalhos
+    .filter(r => r.data >= inicioISO && r.data <= fimISO)
+    .filter(r => !COMPONENTES_FORA_DO_FOCO.includes(r.componente));
+  const doTanque = filtrados.filter(r => r.componente === "Tanque de Combustível");
+  const doEscape = filtrados.filter(r => r.componente === "Escapamento");
+  return {
+    filtrados, doTanque, doEscape,
+    porSkillit: contarPor("skillit", filtrados),
+    porSkillitLado: contarPor("lado", filtrados),
+    porTanquePos: contarPor("lado", doTanque),
+    porEscapePos: contarPor("lado", doEscape)
+  };
+}
+
+function renderFoco(){
+  const el = document.getElementById("view-foco");
+  if(!el) return;
+  const { filtrados, doTanque, doEscape, porSkillit, porSkillitLado, porTanquePos, porEscapePos } = dadosFoco();
+
+  document.getElementById("kpiFocoSkillit").textContent = filtrados.length;
+  document.getElementById("kpiFocoTanque").textContent = doTanque.length;
+  document.getElementById("kpiFocoEscape").textContent = doEscape.length;
+
+  drawBarChart("chartFocoSkillit", porSkillit, abrirDetalheFocoSkillit);
+  drawBarChart("chartFocoSkillitLado", porSkillitLado);
+  drawBarChart("chartFocoTanque", porTanquePos);
+  drawBarChart("chartFocoEscape", porEscapePos);
+
+  renderRankingFocoSkillit(porSkillit);
+  renderRankingFocoLadoGeral(porSkillitLado);
+  renderRankingFocoPosicao("top10FocoTanque", "Tanque de Combustível", porTanquePos);
+  renderRankingFocoPosicao("top10FocoEscape", "Escapamento", porEscapePos);
+}
+
+function renderRankingFocoSkillit(map){
+  const el = document.getElementById("top10FocoSkillit");
+  const entries = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,15);
+  if(entries.length===0){ el.innerHTML = '<div class="empty-state">Sem dados no período</div>'; return; }
+  const total = entries.reduce((acc,[,v])=>acc+v, 0) || 1;
+  el.innerHTML = `
+    <table>
+      <thead><tr style="background:var(--vw-blue);">
+        <th style="color:#fff;">Skillit</th><th style="color:#fff;">Qtde</th><th style="color:#fff;">%</th>
+      </tr></thead>
+      <tbody>
+        ${entries.map(([sk,v])=>`<tr data-sk="${sk}" style="cursor:pointer;"><td>Skillit ${sk}</td><td>${v}</td><td>${((v/total)*100).toFixed(1)}%</td></tr>`).join("")}
+      </tbody>
+    </table>`;
+  el.querySelectorAll("tr[data-sk]").forEach(tr=>{
+    tr.addEventListener("click", ()=>abrirDetalheFocoSkillit(tr.dataset.sk));
+  });
+}
+
+function abrirDetalheFocoSkillit(skillit){
+  const { filtrados } = dadosFoco();
+  const { label } = intervaloFocoAtual();
+  const registros = filtrados.filter(r => r.skillit === skillit);
+  abrirDetalheSkillitComRegistros(skillit, registros, label);
+}
+
+// Usado pelos gráficos de barra clicáveis fora da aba Foco (ex: Dashboard),
+// que não aplicam a exclusão de componentes nem o período da aba Foco.
+function abrirDetalheDashboardSkillit(skillit){
+  const { inicioISO, fimISO, label } = intervaloDashboardAtual();
+  const registros = state.retrabalhos.filter(r => r.data >= inicioISO && r.data <= fimISO && r.skillit === skillit);
+  abrirDetalheSkillitComRegistros(skillit, registros, label);
+}
+
+function calcularPosicaoPorSkillit(registrosSkillit){
+  const tanqueCadastro = state.componentes.find(c => c.nome === "Tanque de Combustível");
+  const posicoesPadrao = tanqueCadastro ? tanqueCadastro.lados : [];
+  const porPosicao = posicoesPadrao
+    .map(pos => [pos, registrosSkillit.filter(r => registroTemLado(r, pos)).length])
+    .sort((a,b) => b[1]-a[1]);
+  const totalOcorrencias = porPosicao.reduce((soma,[,v]) => soma+v, 0) || 1;
+  return { porPosicao, totalOcorrencias };
+}
+
+let ultimoDetalheSkillit = null; // guarda o contexto do modal aberto, usado pelo botão de WhatsApp
+
+function abrirDetalheSkillitComRegistros(skillit, registros, label){
+
+  document.getElementById("modalSkillitTitle").textContent = `Skillit ${skillit} — ${label}`;
+  const body = document.getElementById("modalSkillitBody");
+
+  if(registros.length === 0){
+    ultimoDetalheSkillit = null;
+    body.innerHTML = '<div class="empty-state">Nenhum retrabalho registrado nessa Skillit no período selecionado</div>';
+  }else{
+    const porComp = contarPor("componente", registros);
+    const porDefeito = contarPor("defeito", registros);
+    const { porPosicao: porPosicaoReal, totalOcorrencias: totalOcorrenciasPosicao } = calcularPosicaoPorSkillit(registros);
+
+    ultimoDetalheSkillit = { skillit, label, total: registros.length, porPosicaoReal, totalOcorrenciasPosicao };
+
+    const componentesHtml = Object.entries(porComp)
+      .map(([nome,v])=>`<li><span>${nome}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>';
+
+    const tabelaPosicaoHtml = porPosicaoReal.length
+      ? `<table style="margin-bottom:4px;">
+          <thead><tr style="background:var(--vw-blue);">
+            <th style="color:#fff;">Posição</th><th style="color:#fff;">Qtde</th><th style="color:#fff;">% das Ocorrências</th>
+          </tr></thead>
+          <tbody>
+            ${porPosicaoReal.map(([pos,v])=>`<tr><td>Posição ${pos}</td><td>${v}</td><td>${((v/totalOcorrenciasPosicao)*100).toFixed(1)}%</td></tr>`).join("")}
+          </tbody>
+        </table>`
+      : '<div class="empty-state">Sem dados</div>';
+
+    body.innerHTML = `
+      <div class="list-item"><span>Total no período</span><b>${registros.length}</b></div>
+      <h3 style="margin-top:12px; font-size:13px;">Ranking por Posição — Skillit ${skillit}</h3>
+      ${tabelaPosicaoHtml}
+      <h3 style="margin-top:12px; font-size:13px;">Componentes afetados</h3>
+      <ul class="top-list">${componentesHtml}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Tipos de defeito</h3>
+      <ul class="top-list">${Object.entries(porDefeito).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Retrabalhos registrados</h3>
+      ${registros.map(r=>`
+        <div class="card" style="background:var(--bg); margin-bottom:8px; padding:10px;">
+          <div class="list-item"><span>OPRE</span><b>${r.opre}</b></div>
+          <div class="list-item"><span>Componente</span><b>${r.componente || "—"}</b></div>
+          <div class="list-item"><span>Lado</span><b>${r.lado || "—"}</b></div>
+          <div class="list-item"><span>Defeito</span><b>${r.defeito || "—"}</b></div>
+          ${r.obs ? `<div class="list-item"><span>Obs.</span><b>${r.obs}</b></div>` : ""}
+          <div class="list-item"><span>Data/Hora</span><b>${r.dataBR} ${r.hora}</b></div>
+          <div class="list-item"><span>Turno</span><b>${r.turno}</b></div>
+        </div>`).join("")}
+    `;
+  }
+  document.getElementById("modalSkillit").classList.add("open");
+}
+
+function renderRankingFocoLadoGeral(map){
+  const el = document.getElementById("top10FocoSkillitLado");
+  const entries = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,15);
+  if(entries.length===0){ el.innerHTML = '<li style="color:var(--text-soft);">Sem dados no período</li>'; return; }
+  el.innerHTML = entries.map(([pos,v])=>`
+    <li style="cursor:pointer;" data-pos="${pos}"><span>Posição ${pos}</span><span>${v} ▸</span></li>`).join("");
+  el.querySelectorAll("li[data-pos]").forEach(li=>{
+    li.addEventListener("click", ()=>abrirDetalheFocoLadoGeral(li.dataset.pos));
+  });
+}
+
+function abrirDetalheFocoLadoGeral(posicao){
+  const { filtrados } = dadosFoco();
+  const { label } = intervaloFocoAtual();
+  const registros = filtrados.filter(r => registroTemLado(r, posicao));
+
+  document.getElementById("modalSkillitTitle").textContent = `Posição ${posicao} — Todos os Skillits — ${label}`;
+  const body = document.getElementById("modalSkillitBody");
+
+  if(registros.length === 0){
+    body.innerHTML = '<div class="empty-state">Nenhum retrabalho registrado nessa posição no período selecionado</div>';
+  }else{
+    const porSkillitAqui = contarPor("skillit", registros);
+    const porComp = contarPor("componente", registros);
+    const porDefeito = contarPor("defeito", registros);
+    body.innerHTML = `
+      <div class="list-item"><span>Total no período</span><b>${registros.length}</b></div>
+      <h3 style="margin-top:12px; font-size:13px;">Skillits afetadas</h3>
+      <ul class="top-list">${Object.entries(porSkillitAqui).map(([k,v])=>`<li><span>Skillit ${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Componentes afetados</h3>
+      <ul class="top-list">${Object.entries(porComp).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Tipos de defeito</h3>
+      <ul class="top-list">${Object.entries(porDefeito).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Retrabalhos registrados</h3>
+      ${registros.map(r=>`
+        <div class="card" style="background:var(--bg); margin-bottom:8px; padding:10px;">
+          <div class="list-item"><span>OPRE</span><b>${r.opre}</b></div>
+          <div class="list-item"><span>Skillit</span><b>${r.skillit || "—"}</b></div>
+          <div class="list-item"><span>Componente</span><b>${r.componente || "—"}</b></div>
+          <div class="list-item"><span>Lado(s)</span><b>${r.lado || "—"}</b></div>
+          <div class="list-item"><span>Defeito</span><b>${r.defeito || "—"}</b></div>
+          ${r.obs ? `<div class="list-item"><span>Obs.</span><b>${r.obs}</b></div>` : ""}
+          <div class="list-item"><span>Data/Hora</span><b>${r.dataBR} ${r.hora}</b></div>
+          <div class="list-item"><span>Turno</span><b>${r.turno}</b></div>
+        </div>`).join("")}
+    `;
+  }
+  document.getElementById("modalSkillit").classList.add("open");
+}
+
+function registroTemLado(r, valor){
+  return String(r.lado || "").split(",").map(s=>s.trim()).includes(valor);
+}
+
+function renderRankingFocoPosicao(elId, componente, map){
+  const el = document.getElementById(elId);
+  const entries = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,15);
+  if(entries.length===0){ el.innerHTML = '<li style="color:var(--text-soft);">Sem dados no período</li>'; return; }
+  el.innerHTML = entries.map(([pos,v])=>`
+    <li style="cursor:pointer;" data-pos="${pos}"><span>Posição ${pos}</span><span>${v} ▸</span></li>`).join("");
+  el.querySelectorAll("li[data-pos]").forEach(li=>{
+    li.addEventListener("click", ()=>abrirDetalheFocoPosicao(componente, li.dataset.pos));
+  });
+}
+
+function abrirDetalheFocoPosicao(componente, posicao){
+  const { filtrados } = dadosFoco();
+  const { label } = intervaloFocoAtual();
+  const registros = filtrados.filter(r => r.componente === componente && registroTemLado(r, posicao));
+
+  document.getElementById("modalSkillitTitle").textContent = `${componente} — Posição ${posicao} — ${label}`;
+  const body = document.getElementById("modalSkillitBody");
+
+  if(registros.length === 0){
+    body.innerHTML = '<div class="empty-state">Nenhum retrabalho registrado nessa posição no período selecionado</div>';
+  }else{
+    const porDefeito = contarPor("defeito", registros);
+    body.innerHTML = `
+      <div class="list-item"><span>Total no período</span><b>${registros.length}</b></div>
+      <h3 style="margin-top:12px; font-size:13px;">Tipos de defeito</h3>
+      <ul class="top-list">${Object.entries(porDefeito).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Retrabalhos registrados</h3>
+      ${registros.map(r=>`
+        <div class="card" style="background:var(--bg); margin-bottom:8px; padding:10px;">
+          <div class="list-item"><span>OPRE</span><b>${r.opre}</b></div>
+          <div class="list-item"><span>Skillit</span><b>${r.skillit || "—"}</b></div>
+          <div class="list-item"><span>Lado(s)</span><b>${r.lado || "—"}</b></div>
+          <div class="list-item"><span>Defeito</span><b>${r.defeito || "—"}</b></div>
+          ${r.obs ? `<div class="list-item"><span>Obs.</span><b>${r.obs}</b></div>` : ""}
+          <div class="list-item"><span>Data/Hora</span><b>${r.dataBR} ${r.hora}</b></div>
+          <div class="list-item"><span>Turno</span><b>${r.turno}</b></div>
+        </div>`).join("")}
+    `;
+  }
+  document.getElementById("modalSkillit").classList.add("open");
+}
+
+function gerarImagemFoco(){
+  const canvas = document.getElementById("canvasFoco");
+  const dpr = window.devicePixelRatio || 1;
+  const W = 720, H = 1174;
+  canvas.width = W*dpr; canvas.height = H*dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = "#f2f4f8";
+  ctx.fillRect(0,0,W,H);
+
+  const { label } = intervaloFocoAtual();
+  const n = nowParts();
+  desenharCabecalhoPdf(ctx, W, `Dashboard Foco — ${label}`, `Skillits · Tanque de Combustível · Escapamento — ${n.dataBR} ${n.hora}`);
+
+  const { filtrados, doTanque, doEscape, porSkillit, porSkillitLado, porTanquePos, porEscapePos } = dadosFoco();
+
+  let y = 150;
+  desenharKpiCard(ctx, 30, y, 210, 90, "TOTAL SKILLITS", filtrados.length, "#0040c1", 30);
+  desenharKpiCard(ctx, 255, y, 210, 90, "TANQUE COMBUSTÍVEL", doTanque.length, "#ff6d00", 30);
+  desenharKpiCard(ctx, 480, y, 210, 90, "ESCAPAMENTO", doEscape.length, "#d50000", 30);
+  y += 118;
+
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = "bold 15px Segoe UI, sans-serif";
+  ctx.fillText("Retrabalhos por Skillit", 30, y);
+  y += 14;
+  desenharBarrasPdf(ctx, 30, y, W-60, 170, porSkillit, "#0040c1");
+  y += 194;
+
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = "bold 15px Segoe UI, sans-serif";
+  ctx.fillText("Skillit — Retrabalhos por Posição (Lado)", 30, y);
+  y += 14;
+  desenharBarrasPdf(ctx, 30, y, W-60, 170, porSkillitLado, "#0040c1");
+  y += 194;
+
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = "bold 15px Segoe UI, sans-serif";
+  ctx.fillText("Tanque de Combustível por Posição", 30, y);
+  y += 14;
+  desenharBarrasPdf(ctx, 30, y, W-60, 170, porTanquePos, "#ff6d00");
+  y += 194;
+
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = "bold 15px Segoe UI, sans-serif";
+  ctx.fillText("Escapamento por Posição", 30, y);
+  y += 14;
+  desenharBarrasPdf(ctx, 30, y, W-60, 170, porEscapePos, "#d50000");
+
+  ctx.fillStyle = "#94a0bd";
+  ctx.font = "11px Segoe UI, sans-serif";
+  ctx.fillText(`Gerado em ${n.dataBR} às ${n.hora}`, 30, H-20);
+
+  return canvas;
+}
+
+document.getElementById("btnEnviarFocoWhats").addEventListener("click", ()=>{
+  gerarImagemFoco();
+  document.getElementById("modalFocoImagem").classList.add("open");
+});
+
+document.getElementById("btnBaixarFoco").addEventListener("click", ()=>{
+  baixarCanvas(document.getElementById("canvasFoco"));
+});
+
+document.getElementById("btnCompartilharFoco").addEventListener("click", ()=>{
+  const canvas = document.getElementById("canvasFoco");
+  canvas.toBlob(async (blob)=>{
+    if(!blob){ toast("Erro ao gerar imagem"); return; }
+    const file = new File([blob], `skillit_foco_${nowParts().dataISO}.png`, {type:"image/png"});
+    let compartilhou = false;
+    if(navigator.share){
+      try{
+        if(!navigator.canShare || navigator.canShare({files:[file]})){
+          await navigator.share({files:[file], title:"VW Skillit Tracker — Dashboard Foco"});
+          compartilhou = true;
+        }
+      }catch(err){
+        if(err.name === "AbortError"){ compartilhou = true; }
+      }
+    }
+    if(!compartilhou){
+      baixarCanvas(canvas);
+      toast("Imagem baixada — anexe manualmente no WhatsApp");
+      window.open("https://wa.me/", "_blank");
+    }
+  }, "image/png");
+});
 
 function renderAnaliseAutomatica(doHoje, daSemana, porSkillit){
   const el = document.getElementById("analiseAuto");
@@ -1541,7 +2029,7 @@ function renderTop10(elId, map, prefix){
 }
 
 /* Gráfico de barras simples via canvas — sem bibliotecas externas */
-function drawBarChart(canvasId, dataMap){
+function drawBarChart(canvasId, dataMap, onBarClick){
   const canvas = document.getElementById(canvasId);
   if(!canvas) return;
   const ctx = canvas.getContext("2d");
@@ -1556,6 +2044,8 @@ function drawBarChart(canvasId, dataMap){
     ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-soft');
     ctx.font = "12px Segoe UI";
     ctx.fillText("Sem dados", 10, h/2);
+    canvas.style.cursor = "default";
+    canvas.onclick = null;
     return;
   }
   const max = Math.max(...entries.map(e=>e[1]), 1);
@@ -1563,6 +2053,7 @@ function drawBarChart(canvasId, dataMap){
   const barGap = 6;
   const barW = Math.max((w - padding*2) / entries.length - barGap, 6);
   const colors = ["#0040c1","#00c853","#ffd600","#ff6d00","#d50000","#001e50"];
+  const barras = []; // geometria de cada barra, usada pra detectar o clique
 
   entries.forEach(([label,val], i)=>{
     const x = padding + i*(barW+barGap);
@@ -1579,7 +2070,22 @@ function drawBarChart(canvasId, dataMap){
     ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-soft');
     const lbl = String(label).length>7 ? String(label).slice(0,6)+"…" : label;
     ctx.fillText(lbl, x+barW/2, h-8);
+    barras.push({ x, largura: barW, label });
   });
+
+  if(onBarClick){
+    canvas.style.cursor = "pointer";
+    canvas.onclick = (evt)=>{
+      const rect = canvas.getBoundingClientRect();
+      const escala = w / rect.width;
+      const clickX = (evt.clientX - rect.left) * escala;
+      const barra = barras.find(b => clickX >= b.x && clickX <= b.x + b.largura);
+      if(barra) onBarClick(barra.label);
+    };
+  }else{
+    canvas.style.cursor = "default";
+    canvas.onclick = null;
+  }
 }
 
 /* =========================================================
@@ -1753,8 +2259,21 @@ document.querySelectorAll("#chipPeriodoPdf .chip").forEach(chip=>{
     periodoPdfSelecionado = chip.dataset.periodo;
     document.querySelectorAll("#chipPeriodoPdf .chip").forEach(c=>c.classList.remove("active"));
     chip.classList.add("active");
+    document.getElementById("pdfPeriodoCustomRow").style.display = periodoPdfSelecionado === "personalizado" ? "flex" : "none";
   });
 });
+
+function intervaloPdfAtual(){
+  if(periodoPdfSelecionado === "personalizado"){
+    const hoje = nowParts().dataISO;
+    let inicioISO = document.getElementById("pdfInicioCustom").value || hoje;
+    let fimISO = document.getElementById("pdfFimCustom").value || hoje;
+    if(inicioISO > fimISO){ [inicioISO, fimISO] = [fimISO, inicioISO]; }
+    const dias = Math.max(1, Math.round((new Date(fimISO) - new Date(inicioISO)) / 86400000) + 1);
+    return { inicioISO, fimISO, dias, label: `Personalizado (${inicioISO} a ${fimISO})` };
+  }
+  return calcularIntervaloPeriodo(periodoPdfSelecionado);
+}
 
 function calcularIntervaloPeriodo(periodo){
   const hoje = new Date();
@@ -1764,7 +2283,7 @@ function calcularIntervaloPeriodo(periodo){
   if(periodo === "semanal"){ dias = 7; label = "Semanal — Últimos 7 dias"; }
   if(periodo === "mensal"){ dias = 30; label = "Mensal — Últimos 30 dias"; }
   const inicioDate = new Date(hoje.getTime() - (dias-1)*86400000);
-  const inicioISO = inicioDate.toISOString().slice(0,10);
+  const inicioISO = dataLocalISO(inicioDate);
   return { inicioISO, fimISO, label, dias };
 }
 
@@ -1879,12 +2398,13 @@ function desenharTabelaPdf(ctx, x, y, w, titulo, colunas, linhas){
 function montarRelatorioPDF(){
   if(typeof jspdf === "undefined"){ toast("Biblioteca de PDF não carregou — verifique a conexão"); return null; }
   const { jsPDF } = jspdf;
-  const { inicioISO, fimISO, label } = calcularIntervaloPeriodo(periodoPdfSelecionado);
+  const { inicioISO, fimISO, label } = intervaloPdfAtual();
   const doHoje = state.retrabalhos.filter(r => r.data >= inicioISO && r.data <= fimISO);
   const doTanque = doHoje.filter(r => r.componente === "Tanque de Combustível");
 
   const porSkillit = contarPor("skillit", doHoje);
   const skillitTop = Object.entries(porSkillit).sort((a,b)=>b[1]-a[1])[0];
+  const porSkillitLado = contarPor("lado", doHoje);
   const porPosicaoTanque = contarPor("lado", doTanque);
   const porDefeitoTanque = contarPor("defeito", doTanque);
   const posicaoTanqueTop = Object.entries(porPosicaoTanque).sort((a,b)=>b[1]-a[1])[0];
@@ -1914,7 +2434,7 @@ function montarRelatorioPDF(){
   desenharBarrasPdf(p1.ctx, 36, y, 722, 200, porPosicaoTanque, "#ff6d00");
   p1.ctx.fillStyle = "#94a0bd";
   p1.ctx.font = "11px Segoe UI, sans-serif";
-  p1.ctx.fillText("Página 1 de 3 — Visão Geral", 36, p1.H-20);
+  p1.ctx.fillText("Página 1 de 4 — Visão Geral", 36, p1.H-20);
 
   // ---------- PÁGINA 2 — Detalhe Skillit ----------
   const p2 = criarCanvasPagina();
@@ -1922,13 +2442,40 @@ function montarRelatorioPDF(){
   y = 150;
   const rankingSkillit = Object.entries(porSkillit).sort((a,b)=>b[1]-a[1]);
   const pctSkillit = doHoje.length || 1;
-  const linhasSkillit = rankingSkillit.slice(0,18).map(([sk,qtd],i)=>[`${i+1}º`, `Skillit ${sk}`, qtd, `${((qtd/pctSkillit)*100).toFixed(1)}%`]);
+  const linhasSkillit = rankingSkillit.slice(0,14).map(([sk,qtd],i)=>[`${i+1}º`, `Skillit ${sk}`, qtd, `${((qtd/pctSkillit)*100).toFixed(1)}%`]);
   y = desenharTabelaPdf(p2.ctx, 36, y, 722, "Ranking de Skillits por Volume de Retrabalho", ["#","Skillit","Qtde","% do total"], linhasSkillit.length ? linhasSkillit : [["—","Sem dados no período","—","—"]]);
+  y += 30;
+  const linhasLado = Object.entries(porSkillitLado).sort((a,b)=>b[1]-a[1]).map(([pos,qtd])=>[`Posição ${pos}`, qtd, `${((qtd/pctSkillit)*100).toFixed(1)}%`]);
+  desenharTabelaPdf(p2.ctx, 36, y, 722, "Retrabalhos de Skillit por Posição (Lado)", ["Posição","Qtde","% do total"], linhasLado.length ? linhasLado : [["—","Sem dados no período","—"]]);
   p2.ctx.fillStyle = "#94a0bd";
   p2.ctx.font = "11px Segoe UI, sans-serif";
-  p2.ctx.fillText("Página 2 de 3 — Detalhamento Skillits", 36, p2.H-20);
+  p2.ctx.fillText("Página 2 de 4 — Detalhamento Skillits", 36, p2.H-20);
 
-  // ---------- PÁGINA 3 — Tanque de Combustível por Posição ----------
+  // ---------- PÁGINA 3 — Top 10 Skillits por Posição (individual) ----------
+  const p25 = criarCanvasPagina();
+  desenharCabecalhoPdf(p25.ctx, p25.W, "Detalhamento — Top 10 Skillits por Posição", `Ranking de posição individual das Skillits com mais retrabalho no período ${label.toLowerCase()}`);
+  const top10SkillitsList = rankingSkillit.slice(0,10).map(([sk])=>sk);
+  const colX = [36, 400];
+  const colW = 358;
+  let colY = [150, 150];
+  let col = 0;
+  top10SkillitsList.forEach(sk=>{
+    const registrosSk = doHoje.filter(r => r.skillit === sk);
+    const { porPosicao, totalOcorrencias } = calcularPosicaoPorSkillit(registrosSk);
+    const linhasSk = porPosicao.filter(([,v])=>v>0).map(([pos,v])=>[pos, v, `${((v/totalOcorrencias)*100).toFixed(1)}%`]);
+    const linhasFinal = linhasSk.length ? linhasSk : [["Sem posição registrada","—","—"]];
+    const alturaEstimada = 14 + 26 + linhasFinal.length*26 + 20;
+    if(colY[col] + alturaEstimada > p25.H - 40){
+      col = col === 0 ? 1 : 0;
+    }
+    colY[col] = desenharTabelaPdf(p25.ctx, colX[col], colY[col], colW, `Skillit ${sk}`, ["Posição","Qtde","%"], linhasFinal);
+    colY[col] += 20;
+  });
+  p25.ctx.fillStyle = "#94a0bd";
+  p25.ctx.font = "11px Segoe UI, sans-serif";
+  p25.ctx.fillText("Página 3 de 4 — Top 10 Skillits por Posição", 36, p25.H-20);
+
+  // ---------- PÁGINA 4 — Tanque de Combustível por Posição ----------
   const p3 = criarCanvasPagina();
   desenharCabecalhoPdf(p3.ctx, p3.W, "Detalhamento — Tanque de Combustível", `Retrabalhos por posição no período ${label.toLowerCase()}`);
   y = 150;
@@ -1945,10 +2492,10 @@ function montarRelatorioPDF(){
   desenharTabelaPdf(p3.ctx, 36, y, 722, "Tipos de Defeito — Tanque de Combustível", ["Defeito","Qtde"], linhasDefeitoTanque.length ? linhasDefeitoTanque : [["Sem dados no período","—"]]);
   p3.ctx.fillStyle = "#94a0bd";
   p3.ctx.font = "11px Segoe UI, sans-serif";
-  p3.ctx.fillText("Página 3 de 3 — Tanque de Combustível", 36, p3.H-20);
+  p3.ctx.fillText("Página 4 de 4 — Tanque de Combustível", 36, p3.H-20);
 
   // ---------- Montar PDF ----------
-  [p1,p2,p3].forEach((pagina,i)=>{
+  [p1,p2,p25,p3].forEach((pagina,i)=>{
     if(i>0) doc.addPage([794,1123]);
     doc.addImage(pagina.canvas.toDataURL("image/png"), "PNG", 0, 0, 794, 1123);
   });
@@ -2104,6 +2651,70 @@ function baixarCanvas(canvas){
     URL.revokeObjectURL(url);
   }, "image/png");
 }
+
+/* =========================================================
+   ENVIAR DETALHE DE UMA SKILLIT (POR POSIÇÃO) POR WHATSAPP
+   ========================================================= */
+function gerarImagemDetalheSkillit(){
+  if(!ultimoDetalheSkillit) return null;
+  const { skillit, label, total, porPosicaoReal, totalOcorrenciasPosicao } = ultimoDetalheSkillit;
+  const canvas = document.getElementById("canvasDetalheSkillit");
+  const dpr = window.devicePixelRatio || 1;
+  const W = 720, H = 560;
+  canvas.width = W*dpr; canvas.height = H*dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = "#f2f4f8";
+  ctx.fillRect(0,0,W,H);
+
+  const n = nowParts();
+  desenharCabecalhoPdf(ctx, W, `Skillit ${skillit} — ${label}`, `Gerado em ${n.dataBR} às ${n.hora}`);
+
+  let y = 150;
+  desenharKpiCard(ctx, 30, y, W-60, 90, "TOTAL NO PERÍODO", total, "#0040c1", 34);
+  y += 118;
+
+  const linhas = porPosicaoReal.map(([pos,v])=>[`Posição ${pos}`, v, `${((v/totalOcorrenciasPosicao)*100).toFixed(1)}%`]);
+  desenharTabelaPdf(ctx, 30, y, W-60, `Ranking por Posição — Skillit ${skillit}`, ["Posição","Qtde","% das Ocorrências"], linhas.length ? linhas : [["Sem dados","—","—"]]);
+
+  return canvas;
+}
+
+document.getElementById("btnEnviarDetalheSkillitWhats").addEventListener("click", ()=>{
+  if(!ultimoDetalheSkillit){ toast("Nenhum dado pra enviar"); return; }
+  gerarImagemDetalheSkillit();
+  document.getElementById("modalDetalheSkillitImagem").classList.add("open");
+});
+
+document.getElementById("btnBaixarDetalheSkillit").addEventListener("click", ()=>{
+  baixarCanvas(document.getElementById("canvasDetalheSkillit"));
+});
+
+document.getElementById("btnCompartilharDetalheSkillit").addEventListener("click", ()=>{
+  const canvas = document.getElementById("canvasDetalheSkillit");
+  canvas.toBlob(async (blob)=>{
+    if(!blob){ toast("Erro ao gerar imagem"); return; }
+    const nomeArquivo = `skillit_${ultimoDetalheSkillit ? ultimoDetalheSkillit.skillit : "detalhe"}_${nowParts().dataISO}.png`;
+    const file = new File([blob], nomeArquivo, {type:"image/png"});
+    let compartilhou = false;
+    if(navigator.share){
+      try{
+        if(!navigator.canShare || navigator.canShare({files:[file]})){
+          await navigator.share({files:[file], title:"VW Skillit Tracker — Detalhe da Skillit"});
+          compartilhou = true;
+        }
+      }catch(err){
+        if(err.name === "AbortError"){ compartilhou = true; }
+      }
+    }
+    if(!compartilhou){
+      baixarCanvas(canvas);
+      toast("Imagem baixada — anexe manualmente no WhatsApp");
+      window.open("https://wa.me/", "_blank");
+    }
+  }, "image/png");
+});
 
 document.getElementById("btnEnviarWhats").addEventListener("click", ()=>{
   gerarImagemResumo();
