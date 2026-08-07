@@ -2075,13 +2075,20 @@ function drawBarChart(canvasId, dataMap, onBarClick){
 
   if(onBarClick){
     canvas.style.cursor = "pointer";
-    canvas.onclick = (evt)=>{
+    const larguraColuna = barW + barGap;
+    const handler = (evt)=>{
       const rect = canvas.getBoundingClientRect();
       const escala = w / rect.width;
-      const clickX = (evt.clientX - rect.left) * escala;
-      const barra = barras.find(b => clickX >= b.x && clickX <= b.x + b.largura);
+      const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+      const clickX = (clientX - rect.left) * escala;
+      // usa a coluna inteira (barra + metade do espaço de cada lado) como área de toque,
+      // bem mais fácil de acertar no celular do que só a barrinha estreita
+      let indice = Math.floor((clickX - (padding - barGap/2)) / larguraColuna);
+      indice = Math.max(0, Math.min(indice, barras.length - 1));
+      const barra = barras[indice];
       if(barra) onBarClick(barra.label);
     };
+    canvas.onclick = handler;
   }else{
     canvas.style.cursor = "default";
     canvas.onclick = null;
