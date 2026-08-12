@@ -298,6 +298,15 @@ canvas.chart{width:100%; height:180px;}
     <h2>🏆 Top 10 Componentes</h2>
     <ul class="top-list" id="top10Componente"></ul>
   </div>
+
+  <div class="card">
+    <h2>Retrabalhos por Modelo — Polo x Tera</h2>
+    <canvas class="chart" id="chartModelo"></canvas>
+  </div>
+  <div class="card">
+    <h2>📊 Detalhado — Polo x Tera</h2>
+    <div id="tabelaModelo"></div>
+  </div>
 </section>
 
 <!-- FOCO: SKILLIT + TANQUE DE COMBUSTÍVEL + ESCAPAMENTO -->
@@ -1651,6 +1660,36 @@ function renderDashboard(){
   renderTop10("top10Elefante", porElefante, "Elefante ");
   renderTop10("top10Defeito", contarPor("defeito", filtrados), "");
   renderTop10("top10Componente", porComp, "");
+
+  const porModelo = contarPor("modelo", filtrados);
+  drawBarChart("chartModelo", porModelo);
+  renderTabelaModelo(porModelo, filtrados.length);
+}
+
+function renderTabelaModelo(porModelo, totalGeral){
+  const el = document.getElementById("tabelaModelo");
+  if(!el) return;
+  const totalComModelo = Object.values(porModelo).reduce((s,v)=>s+v, 0);
+  if(totalComModelo === 0){
+    el.innerHTML = '<div class="empty-state">Nenhum retrabalho com Modelo informado no período</div>';
+    return;
+  }
+  const linhas = ["Polo","Tera"].map(modelo=>{
+    const qtd = porModelo[modelo] || 0;
+    const pctDoModelo = totalComModelo ? ((qtd/totalComModelo)*100).toFixed(1) : "0.0";
+    const pctDoGeral = totalGeral ? ((qtd/totalGeral)*100).toFixed(1) : "0.0";
+    return `<tr><td>${modelo}</td><td>${qtd}</td><td>${pctDoModelo}%</td><td>${pctDoGeral}%</td></tr>`;
+  }).join("");
+  const semModelo = totalGeral - totalComModelo;
+  el.innerHTML = `
+    <table>
+      <thead><tr style="background:var(--vw-blue);">
+        <th style="color:#fff;">Modelo</th><th style="color:#fff;">Qtde</th><th style="color:#fff;">% Polo/Tera</th><th style="color:#fff;">% do Total</th>
+      </tr></thead>
+      <tbody>${linhas}</tbody>
+    </table>
+    ${semModelo > 0 ? `<p style="font-size:11px; color:var(--text-soft); margin-top:8px;">+ ${semModelo} retrabalho(s) sem Modelo informado no período (${((semModelo/totalGeral)*100).toFixed(1)}% do total)</p>` : ""}
+  `;
 }
 
 /* =========================================================
@@ -1822,8 +1861,9 @@ function renderRankingFocoLadoGeral(map){
   const el = document.getElementById("top10FocoSkillitLado");
   const entries = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,15);
   if(entries.length===0){ el.innerHTML = '<li style="color:var(--text-soft);">Sem dados no período</li>'; return; }
+  const total = entries.reduce((soma,[,v])=>soma+v, 0) || 1;
   el.innerHTML = entries.map(([pos,v])=>`
-    <li style="cursor:pointer;" data-pos="${pos}"><span>Posição ${pos}</span><span>${v} ▸</span></li>`).join("");
+    <li style="cursor:pointer;" data-pos="${pos}"><span>Posição ${pos}</span><span>${v} (${((v/total)*100).toFixed(1)}%) ▸</span></li>`).join("");
   el.querySelectorAll("li[data-pos]").forEach(li=>{
     li.addEventListener("click", ()=>abrirDetalheFocoLadoGeral(li.dataset.pos));
   });
@@ -1876,8 +1916,9 @@ function renderRankingFocoPosicao(elId, componente, map){
   const el = document.getElementById(elId);
   const entries = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,15);
   if(entries.length===0){ el.innerHTML = '<li style="color:var(--text-soft);">Sem dados no período</li>'; return; }
+  const total = entries.reduce((soma,[,v])=>soma+v, 0) || 1;
   el.innerHTML = entries.map(([pos,v])=>`
-    <li style="cursor:pointer;" data-pos="${pos}"><span>Posição ${pos}</span><span>${v} ▸</span></li>`).join("");
+    <li style="cursor:pointer;" data-pos="${pos}"><span>Posição ${pos}</span><span>${v} (${((v/total)*100).toFixed(1)}%) ▸</span></li>`).join("");
   el.querySelectorAll("li[data-pos]").forEach(li=>{
     li.addEventListener("click", ()=>abrirDetalheFocoPosicao(componente, li.dataset.pos));
   });
