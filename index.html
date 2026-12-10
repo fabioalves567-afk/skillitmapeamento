@@ -208,6 +208,8 @@ canvas.chart{width:100%; height:180px;}
       <span class="online-dot" id="presencaDot"></span><span id="presencaLabel">Selecione seu nome</span>
     </button>
     <span class="pill" id="firebaseStatus">🔄 Conectando...</span>
+    <span class="pill" id="deviceUidDisplay" title="UID deste dispositivo">UID: aguardando...</span>
+    <button class="pill" id="btnCopiarUid" type="button" onclick="copiarUidDispositivo()" title="Copiar UID do dispositivo">📋 Copiar UID</button>
   </div>
 </header>
 
@@ -832,11 +834,36 @@ function localLoad(){
 function atualizarStatusFirebase(texto, cor){
   const el=document.getElementById("firebaseStatus");
   if(el){el.textContent=texto;el.style.color=cor||"";}
+  const uidEl=document.getElementById("deviceUidDisplay");
+  if(uidEl) uidEl.textContent="UID: "+(deviceUid||"aguardando...");
+}
+async function copiarUidDispositivo(){
+  const uid=deviceUid;
+  if(!uid){ atualizarStatusFirebase("🟠 UID ainda não disponível"); return; }
+  try{
+    if(navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(uid);
+    }else{
+      const campo=document.createElement("textarea");
+      campo.value=uid; campo.setAttribute("readonly","");
+      campo.style.position="fixed"; campo.style.opacity="0";
+      document.body.appendChild(campo); campo.select();
+      const ok=document.execCommand("copy"); campo.remove();
+      if(!ok) throw new Error("Não foi possível copiar automaticamente");
+    }
+    const btn=document.getElementById("btnCopiarUid");
+    if(btn){const original=btn.textContent;btn.textContent="✅ UID copiado";setTimeout(()=>btn.textContent=original,1800);}
+  }catch(e){
+    atualizarStatusFirebase("UID: "+uid+" • copie o texto exibido ao lado");
+    console.warn("Falha ao copiar UID:",e);
+  }
 }
 async function verificarAutorizacaoDispositivo(uid){
   if(checkingDeviceAuthorization) return;
   checkingDeviceAuthorization=true;
   deviceUid=uid;
+  const uidEl=document.getElementById("deviceUidDisplay");
+  if(uidEl) uidEl.textContent="UID: "+uid;
   try{
     // Consulta diretamente o servidor para evitar decisão baseada em cache local.
     const snap=await db.collection("dispositivosAutorizados").doc(uid).get({source:"server"});
