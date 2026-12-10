@@ -8,6 +8,7 @@
 <!-- Firebase (Firestore) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <!-- jsPDF (geração de relatórios em PDF) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
@@ -754,7 +755,11 @@ const firebaseConfig = {
 };
 
 let db = null;
+let auth = null;
 let firestoreReady = false;
+let firebaseAuthenticated = false;
+let deviceAuthorized = false;
+let deviceUid = null;
 
 const STORAGE_KEY = "skillit_tracker_v1";
 
@@ -821,22 +826,64 @@ function localLoad(){
   }
 }
 
+function atualizarStatusFirebase(texto, cor){
+  const el=document.getElementById("firebaseStatus");
+  if(el){el.textContent=texto;el.style.color=cor||"";}
+}
+async function verificarAutorizacaoDispositivo(uid){
+  deviceAuthorized=false;
+  deviceUid=uid;
+  atualizarStatusFirebase("🟡 Verificando autorização do dispositivo…");
+  try{
+    const snap=await db.collection("dispositivosAutorizados").doc(uid).get();
+    deviceAuthorized=snap.exists && snap.data().ativo===true;
+    if(deviceAuthorized){
+      atualizarStatusFirebase("🟢 Dispositivo autorizado");
+      attachRealtimeListeners();
+      if(nomeAtual()) atualizarPresencaAgora();
+    }else{
+      atualizarStatusFirebase("🟠 Aguardando autorização • UID: "+uid);
+      console.warn("Dispositivo ainda não autorizado. Cadastre dispositivosAutorizados/"+uid+" com ativo:true no Firestore.");
+    }
+  }catch(e){
+    deviceAuthorized=false;
+    atualizarStatusFirebase("🔴 Sem permissão para verificar dispositivo");
+    console.error("Falha ao verificar autorização do dispositivo:",e);
+  }
+}
 function initFirebase(){
   try{
     if(firebaseConfig.apiKey === "SUA_API_KEY"){
-      document.getElementById("firebaseStatus").textContent = "⚪ Modo local (sem Firebase)";
-      firestoreReady = false;
+      atualizarStatusFirebase("⚪ Modo local (sem Firebase)");
+      firestoreReady=false;
       return;
     }
-    firebase.initializeApp(firebaseConfig);
-    db = firebase.firestore();
-    firestoreReady = true;
-    document.getElementById("firebaseStatus").textContent = "🟢 Firestore conectado";
-    attachRealtimeListeners();
+    if(!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    db=firebase.firestore();
+    auth=firebase.auth();
+    firestoreReady=false;
+    atualizarStatusFirebase("🟡 Autenticando dispositivo automaticamente…");
+    auth.onAuthStateChanged(async user=>{
+      if(user){
+        firebaseAuthenticated=true;
+        firestoreReady=true;
+        await verificarAutorizacaoDispositivo(user.uid);
+      }else{
+        firebaseAuthenticated=false;
+        deviceAuthorized=false;
+        atualizarStatusFirebase("🟡 Criando identidade segura do dispositivo…");
+        try{await auth.signInAnonymously();}
+        catch(e){
+          firestoreReady=false;
+          atualizarStatusFirebase("🔴 Falha na autenticação automática");
+          console.error("Ative o provedor Anônimo em Firebase Authentication:",e);
+        }
+      }
+    });
   }catch(e){
-    console.error("Erro Firebase", e);
-    document.getElementById("firebaseStatus").textContent = "🔴 Erro Firebase (modo local)";
-    firestoreReady = false;
+    console.error("Erro Firebase",e);
+    atualizarStatusFirebase("🔴 Erro ao iniciar Firebase");
+    firestoreReady=false;
   }
 }
 
@@ -1200,6 +1247,7 @@ document.getElementById("chkForaElefante").addEventListener("change", (e)=>{
 // Registra a Skillit e o retrabalho em uma única transação Firestore.
 // O documento de controle é a fonte oficial compartilhada entre dispositivos.
 async function salvarRetrabalhoComSkillit(opreNum, registroBase){
+  if(firestoreReady && (!firebaseAuthenticated || !deviceAuthorized)) throw new Error('Este dispositivo ainda não está autorizado para registrar retrabalhos. UID: '+(deviceUid||'não disponível'));
   const validacao=validarSkillitsAtivas();
   if(!validacao.ok) throw new Error(validacao.erro);
   const skillits=validacao.sequencia;
