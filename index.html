@@ -771,6 +771,7 @@ const state = {
   calibracao: { opre: null, skillit: null, elefante: null }, // ponto de referência quando uma OPRE é pulada (opre aqui é o valor GLOBAL, ver calcularOpreGlobal)
   opreCiclo: { voltas: 0, ultimaOpre: null }, // legado e cálculo de Elefante
   skillitCiclo: null, // sequência independente da OPRE: {sequencia, voltas, ultimaOpre, ultimaSkillit, ultimaPosicao}
+  skillitOpreMap: {}, // cache local de OPREs já mapeadas, usado somente sem Firebase
   pessoas: [],     // [{nome, papel}] — equipe cadastrada (papel: Monitor/Líder/Manutenção/Supervisor/Gerente), mostrada no painel de presença
   presenca: {}     // {nome: {nome, ts}} — heartbeat de quem está online, via Firestore
 };
@@ -1274,7 +1275,7 @@ async function salvarRetrabalhoComSkillit(opreNum, registroBase){
       return {skillit,sequencia,posicao,registro:{id:registroRef.id,...registro}};
     });
   }
-  // Fallback local: mesma regra, sem concorrência multi-dispositivo.
+  // Fallback local: mantém o mesmo mapeamento por OPRE no dispositivo.
   let ciclo=state.skillitCiclo;
   if(!ciclo){
     const ultima=state.opreCiclo && state.opreCiclo.ultimaOpre;
@@ -1286,16 +1287,30 @@ async function salvarRetrabalhoComSkillit(opreNum, registroBase){
     }
     ciclo={sequencia,voltas,ultimaOpre:ultima??null,ultimaSkillit:skillit,ultimaPosicao:posicao};
   }
+  const mapa=state.skillitOpreMap || (state.skillitOpreMap={});
+  let epoca=Number(ciclo.voltas||0);
+  const houveVirada=ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum<Number(ciclo.ultimaOpre) && opreDeuVolta(ciclo.ultimaOpre,opreNum);
+  if(houveVirada) epoca++;
+  let chave=`${epoca}_${String(opreNum).padStart(3,"0")}`;
+  let mapeamento=mapa[chave];
+  if(!mapeamento && !houveVirada && epoca>0 && Number(ciclo.ultimaOpre)<=100 && opreNum>=900){
+    mapeamento=mapa[`${epoca-1}_${String(opreNum).padStart(3,"0")}`];
+  }
   let skillit,sequencia=Number(ciclo.sequencia||0),voltas=Number(ciclo.voltas||0),posicao;
-  if(Number(ciclo.ultimaOpre)===opreNum){skillit=ciclo.ultimaSkillit;posicao=ciclo.ultimaPosicao;}
-  else{
+  if(mapeamento){
+    ({skillit,sequencia,posicao}=mapeamento);
+  }else if(ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum===Number(ciclo.ultimaOpre) && ciclo.ultimaSkillit){
+    skillit=ciclo.ultimaSkillit; posicao=Number(ciclo.ultimaPosicao); sequencia=Number(ciclo.sequencia||0);
+    mapa[chave]={skillit,sequencia,posicao};
+  }else{
     if(ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum<Number(ciclo.ultimaOpre)){
-      if(opreDeuVolta(ciclo.ultimaOpre,opreNum)) voltas++;
-      else throw new Error("OPRE fora de ordem. A sequência não foi alterada.");
+      if(houveVirada) voltas=epoca;
+      else throw new Error("OPRE fora de ordem e sem histórico de mapeamento. A sequência não foi alterada.");
     }
     sequencia++; posicao=((sequencia-1)%20)+1; skillit=skillits[posicao-1].skillit;
+    mapa[chave]={opre:opreNum,skillit,sequencia,posicao};
+    state.skillitCiclo={sequencia,voltas,ultimaOpre:opreNum,ultimaSkillit:skillit,ultimaPosicao:posicao};
   }
-  state.skillitCiclo={sequencia,voltas,ultimaOpre:opreNum,ultimaSkillit:skillit,ultimaPosicao:posicao};
   const registro={...registroBase,skillit,skillitSequencia:sequencia,skillitPosicao:posicao};
   persistConfig(); persistRetrabalho(registro);
   return {skillit,sequencia,posicao,registro};
