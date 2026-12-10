@@ -979,6 +979,9 @@ function calcularPorSequenciaGlobal(opreGlobal, sequencia, campoValor, valorCali
 // Preview da Skillit: a OPRE identifica a carroceria, mas o salto numérico
 // nunca vira múltiplos avanços. Cada nova OPRE em ordem avança exatamente
 // uma posição; a repetição da mesma OPRE mantém a Skillit já atribuída.
+// Referência física confirmada: OPRE 523 corresponde à posição 6 (Skillit 22).
+const SKILLIT_OPRE_REFERENCIA = 523;
+const SKILLIT_POSICAO_REFERENCIA = 6;
 function validarSkillitsAtivas(){
   const seq = [...state.skillits].sort((a,b)=>Number(a.posicao)-Number(b.posicao));
   if(seq.length !== 20) return {ok:false, erro:"É necessário cadastrar exatamente 20 Skillits ativas."};
@@ -1002,17 +1005,10 @@ function calcularSkillit(opre){
   if(!validacao.ok) return null;
   const ciclo = state.skillitCiclo;
   if(!ciclo){
-    // Preview inicial: ancora na última OPRE histórica, se existir; sem histórico,
-    // a primeira carroceria inicia na posição 1.
-    const ultima=state.opreCiclo && state.opreCiclo.ultimaOpre;
-    if(ultima===null || ultima===undefined) return validacao.sequencia[0].skillit;
-    const voltas=(state.opreCiclo&&state.opreCiclo.voltas)||0;
-    const global=voltas*999+Number(ultima);
-    const skillitAnterior=calcularPorSequenciaGlobal(global,validacao.sequencia,"skillit",state.calibracao.skillit,state.calibracao.opre);
-    const posAnterior=validacao.sequencia.findIndex(x=>String(x.skillit)===String(skillitAnterior))+1;
-    if(opreNum===Number(ultima)) return skillitAnterior;
-    if(opreNum<Number(ultima) && !opreDeuVolta(ultima,opreNum)) return null;
-    return validacao.sequencia[posAnterior%20].skillit;
+    // Âncora inicial confirmada pela linha: OPRE 523 = posição física 6.
+    if(opreNum===SKILLIT_OPRE_REFERENCIA) return validacao.sequencia[SKILLIT_POSICAO_REFERENCIA-1].skillit;
+    if(opreNum>SKILLIT_OPRE_REFERENCIA) return validacao.sequencia[SKILLIT_POSICAO_REFERENCIA%20].skillit;
+    return null;
   }
   if(ciclo.ultimaOpre===null || ciclo.ultimaOpre===undefined) return validacao.sequencia[0].skillit;
   if(opreNum===Number(ciclo.ultimaOpre)) return ciclo.ultimaSkillit || validacao.sequencia[Number(ciclo.ultimaPosicao||1)-1]?.skillit || null;
@@ -1220,18 +1216,10 @@ async function salvarRetrabalhoComSkillit(opreNum, registroBase){
       const snap=await tx.get(configRef);
       const dados=snap.exists?snap.data():{};
       let ciclo=dados.skillitCiclo || state.skillitCiclo;
+      const cicloIniciadoAgora=!ciclo;
       if(!ciclo){
-        // Migração sem alterar o mapeamento histórico: ancora a sequência na
-        // última OPRE conhecida do contador antigo, quando disponível.
-        const ultima=state.opreCiclo && state.opreCiclo.ultimaOpre;
-        let seq=0, ultimaSkillit=null, ultimaPosicao=null, voltas=(state.opreCiclo&&state.opreCiclo.voltas)||0;
-        if(ultima!==null && ultima!==undefined){
-          const global=voltas*999+Number(ultima);
-          ultimaSkillit=calcularPorSequenciaGlobal(global,skillits,"skillit",state.calibracao.skillit,state.calibracao.opre);
-          ultimaPosicao=skillits.findIndex(x=>String(x.skillit)===String(ultimaSkillit))+1;
-          seq=Math.max(0,ultimaPosicao);
-        }
-        ciclo={sequencia:seq,voltas,ultimaOpre:ultima??null,ultimaSkillit,ultimaPosicao};
+        // Âncora física validada: OPRE 523 já está na posição 6 / Skillit 22.
+        ciclo={sequencia:SKILLIT_POSICAO_REFERENCIA,voltas:0,ultimaOpre:SKILLIT_OPRE_REFERENCIA,ultimaSkillit:skillits[SKILLIT_POSICAO_REFERENCIA-1].skillit,ultimaPosicao:SKILLIT_POSICAO_REFERENCIA};
       }
       let skillit, sequencia=Number(ciclo.sequencia||0), voltas=Number(ciclo.voltas||0), posicao;
       // Mapa persistente permite registrar mais de um retrabalho da mesma OPRE
@@ -1245,7 +1233,12 @@ async function salvarRetrabalhoComSkillit(opreNum, registroBase){
       const mapAtualSnap=await tx.get(mapAtualRef);
       const mapAnteriorSnap=(!houveVirada && epocaConsulta>0 && Number(ciclo.ultimaOpre)<=100 && opreNum>=900) ? await tx.get(mapAnteriorRef) : null;
       let mapaExistente=mapAtualSnap.exists ? mapAtualSnap.data() : (mapAnteriorSnap && mapAnteriorSnap.exists ? mapAnteriorSnap.data() : null);
-      if(mapaExistente){
+      if(cicloIniciadoAgora && opreNum===SKILLIT_OPRE_REFERENCIA){
+        skillit=skillits[SKILLIT_POSICAO_REFERENCIA-1].skillit;
+        sequencia=SKILLIT_POSICAO_REFERENCIA;
+        posicao=SKILLIT_POSICAO_REFERENCIA;
+        mapaExistente=null;
+      }else if(mapaExistente){
         skillit=mapaExistente.skillit;
         sequencia=Number(mapaExistente.sequencia);
         posicao=Number(mapaExistente.posicao);
@@ -1277,15 +1270,9 @@ async function salvarRetrabalhoComSkillit(opreNum, registroBase){
   }
   // Fallback local: mantém o mesmo mapeamento por OPRE no dispositivo.
   let ciclo=state.skillitCiclo;
+  const cicloIniciadoAgora=!ciclo;
   if(!ciclo){
-    const ultima=state.opreCiclo && state.opreCiclo.ultimaOpre;
-    let skillit=null,posicao=null,sequencia=0,voltas=(state.opreCiclo&&state.opreCiclo.voltas)||0;
-    if(ultima!==null && ultima!==undefined){
-      skillit=calcularPorSequenciaGlobal(voltas*999+Number(ultima),skillits,"skillit",state.calibracao.skillit,state.calibracao.opre);
-      posicao=skillits.findIndex(x=>String(x.skillit)===String(skillit))+1;
-      sequencia=Math.max(0,posicao);
-    }
-    ciclo={sequencia,voltas,ultimaOpre:ultima??null,ultimaSkillit:skillit,ultimaPosicao:posicao};
+    ciclo={sequencia:SKILLIT_POSICAO_REFERENCIA,voltas:0,ultimaOpre:SKILLIT_OPRE_REFERENCIA,ultimaSkillit:skillits[SKILLIT_POSICAO_REFERENCIA-1].skillit,ultimaPosicao:SKILLIT_POSICAO_REFERENCIA};
   }
   const mapa=state.skillitOpreMap || (state.skillitOpreMap={});
   let epoca=Number(ciclo.voltas||0);
@@ -1297,7 +1284,12 @@ async function salvarRetrabalhoComSkillit(opreNum, registroBase){
     mapeamento=mapa[`${epoca-1}_${String(opreNum).padStart(3,"0")}`];
   }
   let skillit,sequencia=Number(ciclo.sequencia||0),voltas=Number(ciclo.voltas||0),posicao;
-  if(mapeamento){
+  if(cicloIniciadoAgora && opreNum===SKILLIT_OPRE_REFERENCIA){
+    skillit=skillits[SKILLIT_POSICAO_REFERENCIA-1].skillit;
+    sequencia=SKILLIT_POSICAO_REFERENCIA;
+    posicao=SKILLIT_POSICAO_REFERENCIA;
+    mapa[chave]={opre:opreNum,skillit,sequencia,posicao};
+  }else if(mapeamento){
     ({skillit,sequencia,posicao}=mapeamento);
   }else if(ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum===Number(ciclo.ultimaOpre) && ciclo.ultimaSkillit){
     skillit=ciclo.ultimaSkillit; posicao=Number(ciclo.ultimaPosicao); sequencia=Number(ciclo.sequencia||0);
