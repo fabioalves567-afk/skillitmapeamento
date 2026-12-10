@@ -1350,9 +1350,10 @@ document.getElementById("btnSalvarRetrabalho").addEventListener("click", async (
     ts: Date.now(),
     seq: state.retrabalhos.length + 1
   };
+  let sk;
   try{
     const resultadoSkillit=await salvarRetrabalhoComSkillit(opreNum,registroBase);
-    const sk=resultadoSkillit.skillit;
+    sk=resultadoSkillit.skillit;
     toast(foraDoElefante ? `✅ Registrado — Skillit ${sk} · ⚠️ Carroceria fora do Elefante` : `✅ Registrado — Skillit ${sk}${elf ? " · Elefante "+elf : ""}`);
   }catch(err){
     console.error("Falha ao registrar Skillit",err);
