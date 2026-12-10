@@ -760,6 +760,9 @@ let firestoreReady = false;
 let firebaseAuthenticated = false;
 let deviceAuthorized = false;
 let deviceUid = null;
+let firebaseListenersAttached = false;
+let authorizationRetryTimer = null;
+let checkingDeviceAuthorization = false;
 
 const STORAGE_KEY = "skillit_tracker_v1";
 
@@ -831,24 +834,38 @@ function atualizarStatusFirebase(texto, cor){
   if(el){el.textContent=texto;el.style.color=cor||"";}
 }
 async function verificarAutorizacaoDispositivo(uid){
-  deviceAuthorized=false;
+  if(checkingDeviceAuthorization) return;
+  checkingDeviceAuthorization=true;
   deviceUid=uid;
-  atualizarStatusFirebase("🟡 Verificando autorização do dispositivo…");
   try{
-    const snap=await db.collection("dispositivosAutorizados").doc(uid).get();
-    deviceAuthorized=snap.exists && snap.data().ativo===true;
+    // Consulta diretamente o servidor para evitar decisão baseada em cache local.
+    const snap=await db.collection("dispositivosAutorizados").doc(uid).get({source:"server"});
+    const dados=snap.exists ? snap.data() : null;
+    deviceAuthorized=!!(snap.exists && dados && dados.ativo===true);
     if(deviceAuthorized){
       atualizarStatusFirebase("🟢 Dispositivo autorizado");
-      attachRealtimeListeners();
+      if(!firebaseListenersAttached){
+        firebaseListenersAttached=true;
+        attachRealtimeListeners();
+      }
       if(nomeAtual()) atualizarPresencaAgora();
+      if(authorizationRetryTimer){
+        clearInterval(authorizationRetryTimer);
+        authorizationRetryTimer=null;
+      }
+    }else if(!snap.exists){
+      atualizarStatusFirebase("🟠 Documento não encontrado • confira a coleção/UID • "+uid);
+      console.warn("Documento não encontrado em dispositivosAutorizados/"+uid);
     }else{
-      atualizarStatusFirebase("🟠 Aguardando autorização • UID: "+uid);
-      console.warn("Dispositivo ainda não autorizado. Cadastre dispositivosAutorizados/"+uid+" com ativo:true no Firestore.");
+      atualizarStatusFirebase("🟠 Campo ativo não é Boolean true • "+uid);
+      console.warn("Documento existe, mas ativo não é Boolean true:",dados);
     }
   }catch(e){
     deviceAuthorized=false;
-    atualizarStatusFirebase("🔴 Sem permissão para verificar dispositivo");
+    atualizarStatusFirebase("🔴 Erro ao consultar autorização: "+(e.code||e.message||"desconhecido"));
     console.error("Falha ao verificar autorização do dispositivo:",e);
+  }finally{
+    checkingDeviceAuthorization=false;
   }
 }
 function initFirebase(){
@@ -868,6 +885,14 @@ function initFirebase(){
         firebaseAuthenticated=true;
         firestoreReady=true;
         await verificarAutorizacaoDispositivo(user.uid);
+        // Enquanto não autorizado, reconsulta automaticamente a cada 5 segundos.
+        if(!authorizationRetryTimer){
+          authorizationRetryTimer=setInterval(()=>{
+            if(firebaseAuthenticated && !deviceAuthorized && deviceUid){
+              verificarAutorizacaoDispositivo(deviceUid);
+            }
+          },5000);
+        }
       }else{
         firebaseAuthenticated=false;
         deviceAuthorized=false;
