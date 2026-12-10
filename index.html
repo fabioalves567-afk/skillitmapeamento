@@ -532,16 +532,16 @@ canvas.chart{width:100%; height:180px;}
   <div class="card">
     <h2>🔄 Volta da Numeração de OPRE (001-999)</h2>
     <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">
-      Como a OPRE volta pra 001 depois de 999, o app detecta automaticamente quando isso acontece (comparando com a última OPRE registrada) e ajusta o cálculo de Skillit/Elefante sozinho. Use o botão abaixo só se a detecção errar.
+      Como a OPRE volta para 001 depois de 999, o contador legado continua sendo usado no cálculo do Elefante. A sequência da Skillit possui controle próprio.
     </p>
     <p id="opreCicloInfo" style="font-size:12.5px; font-weight:600; color:var(--text);">—</p>
     <button class="btn btn-outline btn-sm" id="btnResetarCiclo" style="width:100%;">Resetar contagem de voltas</button>
   </div>
 
   <div class="card">
-    <h2>🔄 Calibração de OPRE Pulada</h2>
+    <h2>🔄 Referência de OPRE — Elefante</h2>
     <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">
-      Quando uma OPRE não existir e o número for pulado na linha, informe uma OPRE conhecida do dia e a Skillit/Elefante reais que ela correspondeu. O cálculo passa a usar esse ponto como referência.
+      Esta calibração permanece para o cálculo do Elefante. A Skillit agora usa um ciclo independente de 20 posições: OPRE nova em ordem avança uma posição, mesmo quando a numeração salta; OPRE repetida mantém a Skillit atribuída.
     </p>
     <label>OPRE conhecida</label>
     <input type="text" id="inpCalibOpre" inputmode="numeric" placeholder="Ex: 034">
@@ -769,7 +769,8 @@ const state = {
   filtroAtivo: null,
   heatmapModo: "skillit", // "skillit" | "elefante"
   calibracao: { opre: null, skillit: null, elefante: null }, // ponto de referência quando uma OPRE é pulada (opre aqui é o valor GLOBAL, ver calcularOpreGlobal)
-  opreCiclo: { voltas: 0, ultimaOpre: null }, // rastreia quantas vezes a numeração de OPRE já deu a volta (999→001)
+  opreCiclo: { voltas: 0, ultimaOpre: null }, // legado e cálculo de Elefante
+  skillitCiclo: null, // sequência independente da OPRE: {sequencia, voltas, ultimaOpre, ultimaSkillit, ultimaPosicao}
   pessoas: [],     // [{nome, papel}] — equipe cadastrada (papel: Monitor/Líder/Manutenção/Supervisor/Gerente), mostrada no painel de presença
   presenca: {}     // {nome: {nome, ts}} — heartbeat de quem está online, via Firestore
 };
@@ -852,6 +853,7 @@ function attachRealtimeListeners(){
       if(d.calibracao) state.calibracao = d.calibracao;
       if(d.pessoas) state.pessoas = d.pessoas;
       if(d.opreCiclo) state.opreCiclo = d.opreCiclo;
+      if(d.skillitCiclo) state.skillitCiclo = d.skillitCiclo;
       renderAll();
     }
   });
@@ -878,7 +880,8 @@ function persistConfig(){
       limiteAlerta: state.limiteAlerta,
       calibracao: state.calibracao,
       pessoas: state.pessoas,
-      opreCiclo: state.opreCiclo
+      opreCiclo: state.opreCiclo,
+      skillitCiclo: state.skillitCiclo
     }, {merge:true}).catch(e=>console.error(e));
   }else{
     renderAll();
@@ -972,12 +975,40 @@ function calcularPorSequenciaGlobal(opreGlobal, sequencia, campoValor, valorCali
   return seqOrdenada[idx][campoValor];
 }
 
-// Uso em preview (não grava a volta) — chamadas repetidas enquanto o operador digita
+// Preview da Skillit: a OPRE identifica a carroceria, mas o salto numérico
+// nunca vira múltiplos avanços. Cada nova OPRE em ordem avança exatamente
+// uma posição; a repetição da mesma OPRE mantém a Skillit já atribuída.
+function validarSkillitsAtivas(){
+  const seq = [...state.skillits].sort((a,b)=>Number(a.posicao)-Number(b.posicao));
+  if(seq.length !== 20) return {ok:false, erro:"É necessário cadastrar exatamente 20 Skillits ativas."};
+  for(let i=0;i<20;i++){
+    if(Number(seq[i].posicao)!==i+1) return {ok:false, erro:"As posições ativas devem ser únicas e sequenciais de 1 a 20."};
+    if(!String(seq[i].skillit||"").trim()) return {ok:false, erro:"Existe uma Skillit sem identificação cadastrada."};
+  }
+  if(new Set(seq.map(x=>String(x.skillit).trim())).size!==20) return {ok:false, erro:"Não pode haver números de Skillit duplicados nas 20 posições ativas."};
+  return {ok:true, sequencia:seq};
+}
+function opreDeuVolta(ultima, atual){
+  return Number(ultima)>=900 && Number(atual)<=100;
+}
+function posicaoSeguinteSkillit(ciclo){
+  return ((Number(ciclo.sequencia||0)) % 20) + 1;
+}
 function calcularSkillit(opre){
-  const opreNum = parseInt(String(opre).replace(/\D/g,""), 10);
-  if(isNaN(opreNum)) return null;
-  const { global } = calcularOpreGlobal(opreNum, false);
-  return calcularPorSequenciaGlobal(global, state.skillits, "skillit", state.calibracao.skillit, state.calibracao.opre);
+  const opreNum = parseInt(String(opre).replace(/\\D/g,""), 10);
+  if(!Number.isInteger(opreNum) || opreNum<1 || opreNum>999) return null;
+  const validacao = validarSkillitsAtivas();
+  if(!validacao.ok) return null;
+  const ciclo = state.skillitCiclo;
+  if(!ciclo || ciclo.ultimaOpre===null || ciclo.ultimaOpre===undefined){
+    // Antes da primeira gravação da V2, preservar a referência histórica já existente.
+    const {global} = calcularOpreGlobal(opreNum,false);
+    return calcularPorSequenciaGlobal(global,validacao.sequencia,"skillit",state.calibracao.skillit,state.calibracao.opre);
+  }
+  if(opreNum===Number(ciclo.ultimaOpre)) return ciclo.ultimaSkillit || validacao.sequencia[Number(ciclo.ultimaPosicao||1)-1]?.skillit || null;
+  if(opreNum<Number(ciclo.ultimaOpre) && !opreDeuVolta(ciclo.ultimaOpre,opreNum)) return null;
+  const pos=posicaoSeguinteSkillit(ciclo);
+  return validacao.sequencia[pos-1]?.skillit || null;
 }
 function calcularElefante(opre){
   const opreNum = parseInt(String(opre).replace(/\D/g,""), 10);
@@ -1166,7 +1197,83 @@ document.getElementById("chkForaElefante").addEventListener("change", (e)=>{
   document.getElementById("dicaForaElefante").style.display = e.target.checked ? "block" : "none";
 });
 
-document.getElementById("btnSalvarRetrabalho").addEventListener("click", ()=>{
+// Registra a Skillit e o retrabalho em uma única transação Firestore.
+// O documento de controle é a fonte oficial compartilhada entre dispositivos.
+async function salvarRetrabalhoComSkillit(opreNum, registroBase){
+  const validacao=validarSkillitsAtivas();
+  if(!validacao.ok) throw new Error(validacao.erro);
+  const skillits=validacao.sequencia;
+  if(firestoreReady){
+    const configRef=db.collection("configuracoes").doc("geral");
+    const registroRef=db.collection("retrabalhos").doc();
+    return await db.runTransaction(async tx=>{
+      const snap=await tx.get(configRef);
+      const dados=snap.exists?snap.data():{};
+      let ciclo=dados.skillitCiclo || state.skillitCiclo;
+      if(!ciclo){
+        // Migração sem alterar o mapeamento histórico: ancora a sequência na
+        // última OPRE conhecida do contador antigo, quando disponível.
+        const ultima=state.opreCiclo && state.opreCiclo.ultimaOpre;
+        let seq=0, ultimaSkillit=null, ultimaPosicao=null, voltas=(state.opreCiclo&&state.opreCiclo.voltas)||0;
+        if(ultima!==null && ultima!==undefined){
+          const global=voltas*999+Number(ultima);
+          ultimaSkillit=calcularPorSequenciaGlobal(global,skillits,"skillit",state.calibracao.skillit,state.calibracao.opre);
+          ultimaPosicao=skillits.findIndex(x=>String(x.skillit)===String(ultimaSkillit))+1;
+          seq=Math.max(0,ultimaPosicao);
+        }
+        ciclo={sequencia:seq,voltas,ultimaOpre:ultima??null,ultimaSkillit,ultimaPosicao};
+      }
+      let skillit, sequencia=Number(ciclo.sequencia||0), voltas=Number(ciclo.voltas||0), posicao;
+      if(Number(ciclo.ultimaOpre)===opreNum){
+        skillit=ciclo.ultimaSkillit;
+        posicao=Number(ciclo.ultimaPosicao||skillits.findIndex(x=>String(x.skillit)===String(skillit))+1);
+      }else{
+        if(ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined){
+          if(opreNum<Number(ciclo.ultimaOpre)){
+            if(opreDeuVolta(ciclo.ultimaOpre,opreNum)) voltas++;
+            else throw new Error("OPRE fora de ordem. Confira a numeração antes de registrar; a sequência não foi alterada.");
+          }
+        }
+        sequencia++;
+        posicao=((sequencia-1)%20)+1;
+        skillit=skillits[posicao-1].skillit;
+      }
+      if(!skillit) throw new Error("Não foi possível determinar a Skillit desta OPRE.");
+      const novoCiclo={sequencia,voltas,ultimaOpre:opreNum,ultimaSkillit:skillit,ultimaPosicao:posicao};
+      const registro={...registroBase,skillit,skillitSequencia:sequencia,skillitPosicao:posicao};
+      tx.set(configRef,{skillitCiclo:novoCiclo},{merge:true});
+      tx.set(registroRef,registro);
+      return {skillit,sequencia,posicao,registro:{id:registroRef.id,...registro}};
+    });
+  }
+  // Fallback local: mesma regra, sem concorrência multi-dispositivo.
+  let ciclo=state.skillitCiclo;
+  if(!ciclo){
+    const ultima=state.opreCiclo && state.opreCiclo.ultimaOpre;
+    let skillit=null,posicao=null,sequencia=0,voltas=(state.opreCiclo&&state.opreCiclo.voltas)||0;
+    if(ultima!==null && ultima!==undefined){
+      skillit=calcularPorSequenciaGlobal(voltas*999+Number(ultima),skillits,"skillit",state.calibracao.skillit,state.calibracao.opre);
+      posicao=skillits.findIndex(x=>String(x.skillit)===String(skillit))+1;
+      sequencia=Math.max(0,posicao);
+    }
+    ciclo={sequencia,voltas,ultimaOpre:ultima??null,ultimaSkillit:skillit,ultimaPosicao:posicao};
+  }
+  let skillit,sequencia=Number(ciclo.sequencia||0),voltas=Number(ciclo.voltas||0),posicao;
+  if(Number(ciclo.ultimaOpre)===opreNum){skillit=ciclo.ultimaSkillit;posicao=ciclo.ultimaPosicao;}
+  else{
+    if(ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum<Number(ciclo.ultimaOpre)){
+      if(opreDeuVolta(ciclo.ultimaOpre,opreNum)) voltas++;
+      else throw new Error("OPRE fora de ordem. A sequência não foi alterada.");
+    }
+    sequencia++; posicao=((sequencia-1)%20)+1; skillit=skillits[posicao-1].skillit;
+  }
+  state.skillitCiclo={sequencia,voltas,ultimaOpre:opreNum,ultimaSkillit:skillit,ultimaPosicao:posicao};
+  const registro={...registroBase,skillit,skillitSequencia:sequencia,skillitPosicao:posicao};
+  persistConfig(); persistRetrabalho(registro);
+  return {skillit,sequencia,posicao,registro};
+}
+
+document.getElementById("btnSalvarRetrabalho").addEventListener("click", async ()=>{
   const opre = document.getElementById("inpOpre").value.trim();
   if(!opre){ toast("Informe a OPRE"); return; }
   const placa = document.getElementById("selPlaca").value; // opcional
@@ -1180,14 +1287,16 @@ document.getElementById("btnSalvarRetrabalho").addEventListener("click", ()=>{
   }
   const opreNum = parseInt(String(opre).replace(/\D/g,""), 10);
   if(isNaN(opreNum)){ toast("OPRE inválida"); return; }
-  if(state.skillits.length===0){ toast("Cadastre a sequência de Skillits primeiro"); return; }
-  const { global: opreGlobal } = calcularOpreGlobal(opreNum, true); // calcula e grava a volta (se houver) UMA vez aqui
-  const sk = calcularPorSequenciaGlobal(opreGlobal, state.skillits, "skillit", state.calibracao.skillit, state.calibracao.opre);
+  const validacaoSkillits=validarSkillitsAtivas();
+  if(!validacaoSkillits.ok){ toast(validacaoSkillits.erro); return; }
+  if(opreNum<1 || opreNum>999){ toast("OPRE deve estar entre 001 e 999"); return; }
+  // Elefante mantém o cálculo anterior; a Skillit passa a usar ciclo independente.
+  const { global: opreGlobal } = calcularOpreGlobal(opreNum, false);
   const elf = calcularPorSequenciaGlobal(opreGlobal, state.elefantes, "elefante", state.calibracao.elefante, state.calibracao.opre);
 
   const n = nowParts();
-  const registro = {
-    opre, skillit: sk, elefante: elf || null,
+  const registroBase = {
+    opre, elefante: elf || null,
     foraDoElefante, elefanteReal,
     placa: placa || null, modelo: selecionado.modelo || null,
     componente: selecionado.componente || null,
@@ -1198,8 +1307,15 @@ document.getElementById("btnSalvarRetrabalho").addEventListener("click", ()=>{
     ts: Date.now(),
     seq: state.retrabalhos.length + 1
   };
-  persistRetrabalho(registro);
-  toast(foraDoElefante ? `✅ Registrado — Skillit ${sk} · ⚠️ Carroceria fora do Elefante` : `✅ Registrado — Skillit ${sk}${elf ? " · Elefante "+elf : ""}`);
+  try{
+    const resultadoSkillit=await salvarRetrabalhoComSkillit(opreNum,registroBase);
+    const sk=resultadoSkillit.skillit;
+    toast(foraDoElefante ? `✅ Registrado — Skillit ${sk} · ⚠️ Carroceria fora do Elefante` : `✅ Registrado — Skillit ${sk}${elf ? " · Elefante "+elf : ""}`);
+  }catch(err){
+    console.error("Falha ao registrar Skillit",err);
+    toast(err.message || "Erro ao registrar. Nenhuma sequência foi avançada.");
+    return;
+  }
 
   document.getElementById("inpOpre").value = "";
   document.getElementById("inpObs").value = "";
@@ -1229,9 +1345,12 @@ document.getElementById("btnAddSkillit").addEventListener("click", ()=>{
   const pos = document.getElementById("inpNovaPosicao").value.trim();
   const sk = document.getElementById("inpNovaSkillit").value.trim();
   if(!pos || !sk){ toast("Preencha posição e Skillit"); return; }
-  const existing = state.skillits.find(s=>String(s.posicao)===pos);
+  const posicao=Number(pos);
+  if(!Number.isInteger(posicao) || posicao<1 || posicao>20){ toast("A posição deve estar entre 1 e 20"); return; }
+  if(state.skillits.some(s=>String(s.skillit).trim()===sk && Number(s.posicao)!==posicao)){ toast("Esta Skillit já está cadastrada em outra posição"); return; }
+  const existing = state.skillits.find(s=>Number(s.posicao)===posicao);
   if(existing){ existing.skillit = sk; }
-  else{ state.skillits.push({posicao:parseInt(pos), skillit:sk}); }
+  else{ state.skillits.push({posicao, skillit:sk}); }
   state.skillits.sort((a,b)=>a.posicao-b.posicao);
   document.getElementById("inpNovaPosicao").value="";
   document.getElementById("inpNovaSkillit").value="";
