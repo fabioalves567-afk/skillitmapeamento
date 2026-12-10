@@ -1242,7 +1242,7 @@ async function salvarRetrabalhoComSkillit(opreNum, registroBase){
       const mapAtualRef=db.collection("skillitOpreMap").doc(chaveAtual);
       const mapAnteriorRef=db.collection("skillitOpreMap").doc(`${Math.max(0,epocaConsulta-1)}_${String(opreNum).padStart(3,"0")}`);
       const mapAtualSnap=await tx.get(mapAtualRef);
-      const mapAnteriorSnap=(!houveVirada && epocaConsulta>0) ? await tx.get(mapAnteriorRef) : null;
+      const mapAnteriorSnap=(!houveVirada && epocaConsulta>0 && Number(ciclo.ultimaOpre)<=100 && opreNum>=900) ? await tx.get(mapAnteriorRef) : null;
       let mapaExistente=mapAtualSnap.exists ? mapAtualSnap.data() : (mapAnteriorSnap && mapAnteriorSnap.exists ? mapAnteriorSnap.data() : null);
       if(mapaExistente){
         skillit=mapaExistente.skillit;
