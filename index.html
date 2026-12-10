@@ -1210,52 +1210,46 @@ async function salvarRetrabalhoComSkillit(opreNum, registroBase){
       const snap=await tx.get(configRef);
       const dados=snap.exists?snap.data():{};
       let ciclo=dados.skillitCiclo || state.skillitCiclo;
-      const cicloIniciadoAgora=!ciclo;
       if(!ciclo){
-        // Âncora física validada: OPRE 523 já está na posição 6 / Skillit 22.
         ciclo={sequencia:SKILLIT_POSICAO_REFERENCIA,voltas:0,ultimaOpre:SKILLIT_OPRE_REFERENCIA,ultimaSkillit:skillits[SKILLIT_POSICAO_REFERENCIA-1].skillit,ultimaPosicao:SKILLIT_POSICAO_REFERENCIA};
       }
-      let skillit, sequencia=Number(ciclo.sequencia||0), voltas=Number(ciclo.voltas||0), posicao;
-      // Mapa persistente permite registrar mais de um retrabalho da mesma OPRE
-      // sem avançar a sequência novamente, inclusive se outro veículo já passou.
-      let epocaConsulta=voltas;
-      const houveVirada=ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum<Number(ciclo.ultimaOpre) && opreDeuVolta(ciclo.ultimaOpre,opreNum);
-      if(houveVirada) epocaConsulta=voltas+1;
-      const chaveAtual=`${epocaConsulta}_${String(opreNum).padStart(3,"0")}`;
-      const mapAtualRef=db.collection("skillitOpreMap").doc(chaveAtual);
-      const mapAnteriorRef=db.collection("skillitOpreMap").doc(`${Math.max(0,epocaConsulta-1)}_${String(opreNum).padStart(3,"0")}`);
-      const mapAtualSnap=await tx.get(mapAtualRef);
-      const mapAnteriorSnap=(!houveVirada && epocaConsulta>0 && Number(ciclo.ultimaOpre)<=100 && opreNum>=900) ? await tx.get(mapAnteriorRef) : null;
-      let mapaExistente=mapAtualSnap.exists ? mapAtualSnap.data() : (mapAnteriorSnap && mapAnteriorSnap.exists ? mapAnteriorSnap.data() : null);
-      if(mapaExistente && mapaExistente.algoritmo==="opre-invertida-v2"){
-        skillit=mapaExistente.skillit;
-        sequencia=Number(mapaExistente.sequencia);
-        posicao=Number(mapaExistente.posicao);
-      }else{
-        if(ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum<Number(ciclo.ultimaOpre) && !houveVirada && opreNum!==SKILLIT_OPRE_REFERENCIA){
-          throw new Error("OPRE fora de ordem e sem mapeamento atualizado. Confira a OPRE; a sequência não foi alterada.");
-        }
-        posicao=posicaoSkillitPorOpre(opreNum);
-        sequencia=SKILLIT_POSICAO_REFERENCIA+distanciaOpreDesdeReferencia(opreNum);
-        voltas=houveVirada?epocaConsulta:voltas;
-        skillit=skillits[posicao-1].skillit;
-        mapaExistente=null;
+      let voltas=Number(ciclo.voltas||0);
+      const ultima=ciclo.ultimaOpre===null||ciclo.ultimaOpre===undefined?null:Number(ciclo.ultimaOpre);
+      const houveVirada=ultima!==null && opreNum<ultima && opreDeuVolta(ultima,opreNum);
+      if(houveVirada) voltas++;
+      if(ultima!==null && opreNum<ultima && !houveVirada){
+        throw new Error("OPRE fora de ordem. Confira a numeração; nenhum registro foi salvo.");
       }
-      if(!skillit) throw new Error("Não foi possível determinar a Skillit desta OPRE.");
+      const chave=`${voltas}_${String(opreNum).padStart(3,"0")}`;
+      // A tabela de OPREs mapeadas fica dentro do documento de configuração já autorizado.
+      // Não usa mais a coleção separada skillitOpreMap, que pode ser bloqueada pelas regras do Firestore.
+      const mapa={...(dados.skillitOpreMap||{})};
+      let mapeamento=mapa[chave];
+      if(!mapeamento && !houveVirada && voltas>0 && ultima!==null && ultima<=100 && opreNum>=900){
+        mapeamento=mapa[`${voltas-1}_${String(opreNum).padStart(3,"0")}`];
+      }
+      let posicao,sequencia,skillit;
+      if(mapeamento && mapeamento.algoritmo==="opre-invertida-v2"){
+        ({posicao,sequencia,skillit}=mapeamento);
+      }else{
+        posicao=posicaoSkillitPorOpre(opreNum);
+        sequencia=SKILLIT_POSICAO_REFERENCIA+(voltas*999+opreNum-SKILLIT_OPRE_REFERENCIA);
+        skillit=skillits[posicao-1]?.skillit;
+        if(!skillit) throw new Error("Não foi possível determinar a Skillit desta OPRE.");
+        mapa[chave]={opre:opreNum,voltas,skillit,sequencia,posicao,algoritmo:"opre-invertida-v2"};
+      }
+      // Limita o cache no próprio documento para evitar crescimento indefinido.
+      const entradas=Object.entries(mapa);
+      const mapaLimitado=Object.fromEntries(entradas.slice(-500));
       const novoCiclo={sequencia,voltas,ultimaOpre:opreNum,ultimaSkillit:skillit,ultimaPosicao:posicao};
       const registro={...registroBase,skillit,skillitSequencia:sequencia,skillitPosicao:posicao};
-      if(!mapaExistente){
-        const chaveNova=`${voltas}_${String(opreNum).padStart(3,"0")}`;
-        tx.set(db.collection("skillitOpreMap").doc(chaveNova),{opre:opreNum,voltas,skillit,sequencia,posicao,algoritmo:"opre-invertida-v2"});
-        tx.set(configRef,{skillitCiclo:novoCiclo},{merge:true});
-      }
+      tx.set(configRef,{skillitCiclo:novoCiclo,skillitOpreMap:mapaLimitado},{merge:true});
       tx.set(registroRef,registro);
       return {skillit,sequencia,posicao,registro:{id:registroRef.id,...registro}};
     });
   }
   // Fallback local: mantém o mesmo mapeamento por OPRE no dispositivo.
   let ciclo=state.skillitCiclo;
-  const cicloIniciadoAgora=!ciclo;
   if(!ciclo){
     ciclo={sequencia:SKILLIT_POSICAO_REFERENCIA,voltas:0,ultimaOpre:SKILLIT_OPRE_REFERENCIA,ultimaSkillit:skillits[SKILLIT_POSICAO_REFERENCIA-1].skillit,ultimaPosicao:SKILLIT_POSICAO_REFERENCIA};
   }
@@ -1263,25 +1257,25 @@ async function salvarRetrabalhoComSkillit(opreNum, registroBase){
   let epoca=Number(ciclo.voltas||0);
   const houveVirada=ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum<Number(ciclo.ultimaOpre) && opreDeuVolta(ciclo.ultimaOpre,opreNum);
   if(houveVirada) epoca++;
-  let chave=`${epoca}_${String(opreNum).padStart(3,"0")}`;
+  if(ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum<Number(ciclo.ultimaOpre) && !houveVirada){
+    throw new Error("OPRE fora de ordem. A sequência não foi alterada.");
+  }
+  const chave=`${epoca}_${String(opreNum).padStart(3,"0")}`;
   let mapeamento=mapa[chave];
   if(!mapeamento && !houveVirada && epoca>0 && Number(ciclo.ultimaOpre)<=100 && opreNum>=900){
     mapeamento=mapa[`${epoca-1}_${String(opreNum).padStart(3,"0")}`];
   }
-  let skillit,sequencia=Number(ciclo.sequencia||0),voltas=Number(ciclo.voltas||0),posicao;
+  let skillit,sequencia,posicao,voltas=Number(ciclo.voltas||0);
   if(mapeamento && mapeamento.algoritmo==="opre-invertida-v2"){
     ({skillit,sequencia,posicao}=mapeamento);
   }else{
-    if(ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum<Number(ciclo.ultimaOpre) && !houveVirada && opreNum!==SKILLIT_OPRE_REFERENCIA){
-      throw new Error("OPRE fora de ordem e sem mapeamento atualizado. A sequência não foi alterada.");
-    }
     posicao=posicaoSkillitPorOpre(opreNum);
-    sequencia=SKILLIT_POSICAO_REFERENCIA+distanciaOpreDesdeReferencia(opreNum);
-    voltas=houveVirada?epoca:voltas;
+    sequencia=SKILLIT_POSICAO_REFERENCIA+(epoca*999+opreNum-SKILLIT_OPRE_REFERENCIA);
+    voltas=epoca;
     skillit=skillits[posicao-1].skillit;
     mapa[chave]={opre:opreNum,skillit,sequencia,posicao,algoritmo:"opre-invertida-v2"};
-    state.skillitCiclo={sequencia,voltas,ultimaOpre:opreNum,ultimaSkillit:skillit,ultimaPosicao:posicao};
   }
+  state.skillitCiclo={sequencia,voltas,ultimaOpre:opreNum,ultimaSkillit:skillit,ultimaPosicao:posicao};
   const registro={...registroBase,skillit,skillitSequencia:sequencia,skillitPosicao:posicao};
   persistConfig(); persistRetrabalho(registro);
   return {skillit,sequencia,posicao,registro};
