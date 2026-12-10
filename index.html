@@ -995,7 +995,7 @@ function posicaoSeguinteSkillit(ciclo){
   return ((Number(ciclo.sequencia||0)) % 20) + 1;
 }
 function calcularSkillit(opre){
-  const opreNum = parseInt(String(opre).replace(/\\D/g,""), 10);
+  const opreNum = parseInt(String(opre).replace(/\D/g,""), 10);
   if(!Number.isInteger(opreNum) || opreNum<1 || opreNum>999) return null;
   const validacao = validarSkillitsAtivas();
   if(!validacao.ok) return null;
