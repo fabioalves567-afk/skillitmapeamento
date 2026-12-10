@@ -1000,11 +1000,20 @@ function calcularSkillit(opre){
   const validacao = validarSkillitsAtivas();
   if(!validacao.ok) return null;
   const ciclo = state.skillitCiclo;
-  if(!ciclo || ciclo.ultimaOpre===null || ciclo.ultimaOpre===undefined){
-    // Antes da primeira gravação da V2, preservar a referência histórica já existente.
-    const {global} = calcularOpreGlobal(opreNum,false);
-    return calcularPorSequenciaGlobal(global,validacao.sequencia,"skillit",state.calibracao.skillit,state.calibracao.opre);
+  if(!ciclo){
+    // Preview inicial: ancora na última OPRE histórica, se existir; sem histórico,
+    // a primeira carroceria inicia na posição 1.
+    const ultima=state.opreCiclo && state.opreCiclo.ultimaOpre;
+    if(ultima===null || ultima===undefined) return validacao.sequencia[0].skillit;
+    const voltas=(state.opreCiclo&&state.opreCiclo.voltas)||0;
+    const global=voltas*999+Number(ultima);
+    const skillitAnterior=calcularPorSequenciaGlobal(global,validacao.sequencia,"skillit",state.calibracao.skillit,state.calibracao.opre);
+    const posAnterior=validacao.sequencia.findIndex(x=>String(x.skillit)===String(skillitAnterior))+1;
+    if(opreNum===Number(ultima)) return skillitAnterior;
+    if(opreNum<Number(ultima) && !opreDeuVolta(ultima,opreNum)) return null;
+    return validacao.sequencia[posAnterior%20].skillit;
   }
+  if(ciclo.ultimaOpre===null || ciclo.ultimaOpre===undefined) return validacao.sequencia[0].skillit;
   if(opreNum===Number(ciclo.ultimaOpre)) return ciclo.ultimaSkillit || validacao.sequencia[Number(ciclo.ultimaPosicao||1)-1]?.skillit || null;
   if(opreNum<Number(ciclo.ultimaOpre) && !opreDeuVolta(ciclo.ultimaOpre,opreNum)) return null;
   const pos=posicaoSeguinteSkillit(ciclo);
@@ -1239,6 +1248,11 @@ async function salvarRetrabalhoComSkillit(opreNum, registroBase){
         skillit=mapaExistente.skillit;
         sequencia=Number(mapaExistente.sequencia);
         posicao=Number(mapaExistente.posicao);
+      }else if(ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum===Number(ciclo.ultimaOpre) && ciclo.ultimaSkillit){
+        // Migração: a última OPRE do contador antigo mantém a Skillit que já tinha.
+        skillit=ciclo.ultimaSkillit;
+        sequencia=Number(ciclo.sequencia||0);
+        posicao=Number(ciclo.ultimaPosicao||skillits.findIndex(x=>String(x.skillit)===String(skillit))+1);
       }else{
         if(ciclo.ultimaOpre!==null && ciclo.ultimaOpre!==undefined && opreNum<Number(ciclo.ultimaOpre)){
           if(houveVirada) voltas=epocaConsulta;
