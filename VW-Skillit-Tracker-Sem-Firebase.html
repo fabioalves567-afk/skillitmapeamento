@@ -1,0 +1,2993 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>VW Skillit Tracker — Rastreabilidade de Retrabalho</title>
+
+<!-- jsPDF (geração de relatórios em PDF) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+:root{
+  --vw-blue-dark:#001e50;
+  --vw-blue:#0040c1;
+  --gray:#1a1a2e;
+  --green:#00c853;
+  --yellow:#ffd600;
+  --orange:#ff6d00;
+  --red:#d50000;
+  --bg:#f2f4f8;
+  --card-bg:#ffffff;
+  --text:#1a1a2e;
+  --text-soft:#5a6072;
+  --border:#e2e6ee;
+  --radius:10px;
+}
+[data-theme="dark"]{
+  --bg:#0c1220;
+  --card-bg:#141c2e;
+  --text:#eef1f8;
+  --text-soft:#94a0bd;
+  --border:#232d45;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+body{
+  font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  transition:background .25s, color .25s;
+  padding-bottom:70px;
+}
+header.app-header{
+  background:linear-gradient(135deg, var(--vw-blue-dark), var(--vw-blue));
+  color:#fff;
+  padding:16px 18px;
+  border-radius:0 0 var(--radius) var(--radius);
+  position:sticky; top:0; z-index:50;
+  box-shadow:0 4px 14px rgba(0,0,0,.15);
+}
+.app-header .top-row{display:flex; justify-content:space-between; align-items:flex-start; gap:10px;}
+.app-header h1{font-size:17px; font-weight:700; letter-spacing:.3px;}
+.app-header .sub{font-size:11px; opacity:.85; margin-top:2px;}
+.header-meta{display:flex; gap:10px; align-items:center; font-size:11px; margin-top:8px; flex-wrap:wrap;}
+.pill{background:rgba(255,255,255,.15); padding:4px 10px; border-radius:20px; font-weight:600;}
+.icon-btn{
+  background:rgba(255,255,255,.15); border:none; color:#fff; width:34px; height:34px;
+  border-radius:50%; font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center;
+}
+.icon-btn:active{background:rgba(255,255,255,.3);}
+.pill-team{
+  border:none; cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:6px;
+  font-weight:700; color:#fff; background:rgba(255,255,255,.22);
+}
+.online-dot{
+  width:9px; height:9px; border-radius:50%; display:inline-block; flex-shrink:0;
+  background:#8b93a8; box-shadow:0 0 0 rgba(0,200,83,0);
+}
+.online-dot.on{
+  background:#00e676; box-shadow:0 0 8px #00e676;
+}
+
+nav.tabs{
+  display:flex; overflow-x:auto; gap:6px; padding:10px 12px; background:var(--card-bg);
+  border-bottom:1px solid var(--border); position:sticky; top:78px; z-index:40;
+}
+nav.tabs button{
+  border:none; background:var(--bg); color:var(--text-soft); padding:9px 14px; border-radius:20px;
+  font-size:12.5px; font-weight:600; white-space:nowrap; cursor:pointer;
+}
+nav.tabs button.active{background:var(--vw-blue); color:#fff;}
+
+main{padding:14px;}
+.view{display:none;}
+.view.active{display:block; animation:fadeIn .25s ease;}
+@keyframes fadeIn{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+
+.card{
+  background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius);
+  padding:14px; margin-bottom:12px; box-shadow:0 1px 4px rgba(0,0,0,.04);
+}
+.card h2{font-size:14px; margin-bottom:10px; display:flex; align-items:center; gap:6px;}
+.card h2 .cnt{margin-left:auto; font-size:11px; color:var(--text-soft); font-weight:500;}
+
+.kpi-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:12px;}
+@media(min-width:680px){.kpi-grid{grid-template-columns:repeat(3,1fr);}}
+.kpi{
+  background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius);
+  padding:12px; text-align:left; position:relative; overflow:hidden;
+}
+.kpi .label{font-size:10.5px; color:var(--text-soft); font-weight:600; text-transform:uppercase; letter-spacing:.4px;}
+.kpi .value{font-size:22px; font-weight:800; margin-top:4px;}
+.kpi .value.small{font-size:15px;}
+.kpi .bar{position:absolute; left:0; top:0; bottom:0; width:4px;}
+.kpi.b-blue .bar{background:var(--vw-blue);}
+.kpi.b-red .bar{background:var(--red);}
+.kpi.b-orange .bar{background:var(--orange);}
+.kpi.b-green .bar{background:var(--green);}
+
+label{display:block; font-size:12px; font-weight:600; color:var(--text-soft); margin:10px 0 4px;}
+input, select, textarea{
+  width:100%; padding:10px; border-radius:8px; border:1px solid var(--border);
+  background:var(--bg); color:var(--text); font-size:14px; font-family:inherit;
+}
+textarea{resize:vertical; min-height:60px;}
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  padding:11px 16px; border:none; border-radius:8px; font-size:13.5px; font-weight:700;
+  cursor:pointer; width:100%; margin-top:12px;
+}
+.btn-primary{background:var(--vw-blue); color:#fff;}
+.btn-dark{background:var(--gray); color:#fff;}
+.btn-outline{background:transparent; color:var(--vw-blue); border:1.5px solid var(--vw-blue);}
+.btn-send{background:var(--green); color:#fff;}
+.btn-sm{width:auto; padding:7px 12px; font-size:12px; margin-top:0;}
+.row{display:flex; gap:8px;}
+.row > *{flex:1;}
+.chip-group{display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;}
+.chip{
+  padding:7px 12px; border-radius:20px; border:1.5px solid var(--border); background:var(--bg);
+  font-size:12.5px; font-weight:600; cursor:pointer; color:var(--text);
+}
+.chip.active{background:var(--vw-blue); border-color:var(--vw-blue); color:#fff;}
+
+table{width:100%; border-collapse:collapse; font-size:12.5px;}
+th,td{padding:8px 6px; text-align:left; border-bottom:1px solid var(--border);}
+th{color:var(--text-soft); font-size:10.5px; text-transform:uppercase;}
+
+.heatmap-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); gap:8px;}
+.heat-cell{
+  aspect-ratio:1; border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  font-weight:800; font-size:13px; cursor:pointer; color:#fff; border:2px solid rgba(255,255,255,.4);
+}
+.heat-cell .n{font-size:10px; font-weight:600; opacity:.9;}
+.heat-green{background:var(--green);}
+.heat-yellow{background:var(--yellow); color:#1a1a2e;}
+.heat-orange{background:var(--orange);}
+.heat-red{background:var(--red);}
+
+.legend{display:flex; gap:12px; font-size:11px; margin-top:10px; flex-wrap:wrap; color:var(--text-soft);}
+.legend span{display:inline-flex; align-items:center; gap:4px;}
+.dot{width:10px; height:10px; border-radius:50%; display:inline-block;}
+
+.modal-overlay{
+  display:none; position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:100;
+  align-items:flex-end; justify-content:center;
+}
+.modal-overlay.open{display:flex;}
+.modal{
+  background:var(--card-bg); width:100%; max-width:520px; border-radius:16px 16px 0 0;
+  padding:18px; max-height:85vh; overflow-y:auto;
+}
+@media(min-width:680px){.modal-overlay{align-items:center;} .modal{border-radius:16px;}}
+.modal-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;}
+.modal-head h3{font-size:16px;}
+.close-x{background:none; border:none; font-size:20px; cursor:pointer; color:var(--text-soft);}
+
+.toast{
+  position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
+  background:var(--gray); color:#fff; padding:11px 20px; border-radius:20px; font-size:13px;
+  z-index:200; opacity:0; transition:opacity .25s; pointer-events:none; font-weight:600;
+}
+.toast.show{opacity:1;}
+
+.list-item{
+  display:flex; justify-content:space-between; align-items:center; padding:9px 0; border-bottom:1px solid var(--border);
+}
+.list-item:last-child{border-bottom:none;}
+.badge{padding:3px 9px; border-radius:12px; font-size:10.5px; font-weight:700; color:#fff;}
+.b-green{background:var(--green);} .b-yellow{background:var(--yellow); color:#1a1a2e;}
+.b-orange{background:var(--orange);} .b-red{background:var(--red);}
+
+.mini-del{background:none; border:none; color:var(--red); font-size:16px; cursor:pointer; padding:0 6px;}
+.empty-state{text-align:center; padding:24px 10px; color:var(--text-soft); font-size:13px;}
+canvas.chart{width:100%; height:180px;}
+.filters-row{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+.top-list li{display:flex; justify-content:space-between; padding:6px 0; font-size:12.5px; border-bottom:1px dashed var(--border);}
+.top-list li span:last-child{font-weight:700;}
+</style>
+</head>
+<body data-theme="light">
+
+<header class="app-header">
+  <div class="top-row">
+    <div>
+      <h1>VW Skillit Tracker</h1>
+      <div class="sub">Rastreabilidade de Retrabalho — Fahrwerk</div>
+    </div>
+    <button class="icon-btn" id="themeToggle" title="Alternar tema">🌙</button>
+  </div>
+  <div class="header-meta">
+    <span class="pill" id="turnoAtual">Turno —</span>
+    <span class="pill" id="dataHoraAtual">--/--/---- --:--</span>
+    <button class="pill pill-team" id="btnAbrirPresenca">
+      <span class="online-dot" id="presencaDot"></span><span id="presencaLabel">Selecione seu nome</span>
+    </button>
+    <span class="pill" id="firebaseStatus">💾 Modo local — dados neste dispositivo</span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button data-view="registrar" class="active">➕ Registrar</button>
+  <button data-view="dashboard">📊 Dashboard</button>
+  <button data-view="foco">🎯 Foco</button>
+  <button data-view="heatmap">🗺️ Heat Map</button>
+  <button data-view="pesquisar">🔍 Pesquisar</button>
+  <button data-view="cadastros">⚙️ Cadastros</button>
+  <button data-view="relatorios">📄 Relatórios</button>
+</nav>
+
+<main>
+
+<!-- DASHBOARD -->
+<section class="view" id="view-dashboard">
+  <div class="card" style="margin-bottom:12px;">
+    <label style="margin-top:0;">Período do Dashboard</label>
+    <div class="chip-group" id="chipPeriodoDashboard">
+      <button type="button" class="chip active" data-periodo="diario">Diário (hoje)</button>
+      <button type="button" class="chip" data-periodo="semanal">Semanal (7 dias)</button>
+      <button type="button" class="chip" data-periodo="mensal">Mensal (30 dias)</button>
+      <button type="button" class="chip" data-periodo="personalizado">Personalizado</button>
+    </div>
+    <div id="dashPeriodoCustomRow" class="row" style="display:none; margin-top:10px;">
+      <div><label>De</label><input type="date" id="dashInicioCustom"></div>
+      <div><label>Até</label><input type="date" id="dashFimCustom"></div>
+    </div>
+  </div>
+  <div class="kpi-grid">
+    <div class="kpi b-blue"><div class="bar"></div><div class="label" id="kpiPeriodoLabel">Total no período</div><div class="value" id="kpiHoje">0</div></div>
+    <div class="kpi b-blue"><div class="bar"></div><div class="label">Média por dia no período</div><div class="value" id="kpiSemana">0</div></div>
+    <div class="kpi b-red"><div class="bar"></div><div class="label">Skillit mais crítica</div><div class="value small" id="kpiSkillitCritica">—</div></div>
+    <div class="kpi b-red"><div class="bar"></div><div class="label">Elefante mais crítico</div><div class="value small" id="kpiElefanteCritico">—</div></div>
+    <div class="kpi b-orange"><div class="bar"></div><div class="label">Componente crítico</div><div class="value small" id="kpiComponenteCritico">—</div></div>
+    <div class="kpi b-orange"><div class="bar"></div><div class="label">Lado mais afetado</div><div class="value small" id="kpiLadoCritico">—</div></div>
+    <div class="kpi b-green"><div class="bar"></div><div class="label">Última ocorrência</div><div class="value small" id="kpiUltima">—</div></div>
+  </div>
+
+  <div class="card">
+    <h2>🤖 Análise Automática</h2>
+    <div id="analiseAuto" style="font-size:13px; line-height:1.6; color:var(--text-soft);"></div>
+  </div>
+
+  <div class="card">
+    <h2>Retrabalhos por Skillit</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa barra pra ver o detalhe (incl. Tanque de Combustível por posição)</p>
+    <canvas class="chart" id="chartSkillit"></canvas>
+  </div>
+  <div class="card">
+    <h2>Retrabalhos por Elefante</h2>
+    <canvas class="chart" id="chartElefante"></canvas>
+  </div>
+  <div class="card">
+    <h2>Retrabalhos por Componente</h2>
+    <canvas class="chart" id="chartComponente"></canvas>
+  </div>
+  <div class="card">
+    <h2>Retrabalhos por Lado</h2>
+    <canvas class="chart" id="chartLado"></canvas>
+  </div>
+  <div class="card">
+    <h2>Tipos de Defeitos</h2>
+    <canvas class="chart" id="chartDefeito"></canvas>
+  </div>
+  <div class="card">
+    <h2>Ocorrências por Turno</h2>
+    <canvas class="chart" id="chartTurno"></canvas>
+  </div>
+  <div class="card">
+    <h2>Ocorrências por Dia (últimos 14)</h2>
+    <canvas class="chart" id="chartDia"></canvas>
+  </div>
+
+  <div class="card">
+    <h2>🏆 Top 10 Skillits</h2>
+    <ul class="top-list" id="top10Skillit"></ul>
+  </div>
+  <div class="card">
+    <h2>🏆 Top 10 Elefantes</h2>
+    <ul class="top-list" id="top10Elefante"></ul>
+  </div>
+  <div class="card">
+    <h2>🏆 Top 10 Defeitos</h2>
+    <ul class="top-list" id="top10Defeito"></ul>
+  </div>
+  <div class="card">
+    <h2>🏆 Top 10 Componentes</h2>
+    <ul class="top-list" id="top10Componente"></ul>
+  </div>
+
+  <div class="card">
+    <h2>Retrabalhos por Modelo — Polo x Tera</h2>
+    <canvas class="chart" id="chartModelo"></canvas>
+  </div>
+  <div class="card">
+    <h2>📊 Detalhado — Polo x Tera</h2>
+    <div id="tabelaModelo"></div>
+  </div>
+</section>
+
+<!-- FOCO: SKILLIT + TANQUE DE COMBUSTÍVEL + ESCAPAMENTO -->
+<section class="view" id="view-foco">
+  <div class="card">
+    <label style="margin-top:0;">Período</label>
+    <div class="chip-group" id="chipPeriodoFoco">
+      <button type="button" class="chip active" data-periodo="diario">Diário (hoje)</button>
+      <button type="button" class="chip" data-periodo="semanal">Semanal (7 dias)</button>
+      <button type="button" class="chip" data-periodo="mensal">Mensal (30 dias)</button>
+      <button type="button" class="chip" data-periodo="personalizado">Personalizado</button>
+    </div>
+    <div id="focoPeriodoCustomRow" class="row" style="display:none; margin-top:10px;">
+      <div><label>De</label><input type="date" id="focoInicioCustom"></div>
+      <div><label>Até</label><input type="date" id="focoFimCustom"></div>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi b-blue"><div class="bar"></div><div class="label">Total Skillits</div><div class="value" id="kpiFocoSkillit">0</div></div>
+    <div class="kpi b-orange"><div class="bar"></div><div class="label">Tanque de Combustível</div><div class="value" id="kpiFocoTanque">0</div></div>
+    <div class="kpi b-red"><div class="bar"></div><div class="label">Escapamento</div><div class="value" id="kpiFocoEscape">0</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Retrabalhos por Skillit</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa barra pra ver o detalhe (incl. Tanque de Combustível por posição)</p>
+    <canvas class="chart" id="chartFocoSkillit"></canvas>
+  </div>
+  <div class="card">
+    <h2>🏆 Ranking Skillits</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa Skillit pra ver os retrabalhos registrados nela</p>
+    <div id="top10FocoSkillit"></div>
+  </div>
+
+  <div class="card">
+    <h2>Skillit — Retrabalhos por Posição (Lado)</h2>
+    <canvas class="chart" id="chartFocoSkillitLado"></canvas>
+  </div>
+  <div class="card">
+    <h2>🏆 Ranking por Posição — Todos os Skillits</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa posição pra ver os retrabalhos registrados nela (todos os componentes)</p>
+    <ul class="top-list" id="top10FocoSkillitLado"></ul>
+  </div>
+
+  <div class="card">
+    <h2>Tanque de Combustível por Posição</h2>
+    <canvas class="chart" id="chartFocoTanque"></canvas>
+  </div>
+  <div class="card">
+    <h2>🏆 Ranking Posições — Tanque de Combustível</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa posição pra ver os retrabalhos registrados nela</p>
+    <ul class="top-list" id="top10FocoTanque"></ul>
+  </div>
+
+  <div class="card">
+    <h2>Escapamento por Posição</h2>
+    <canvas class="chart" id="chartFocoEscape"></canvas>
+  </div>
+  <div class="card">
+    <h2>🏆 Ranking Posições — Escapamento</h2>
+    <p style="font-size:11px; color:var(--text-soft); margin:-6px 0 8px;">Toque numa posição pra ver os retrabalhos registrados nela</p>
+    <ul class="top-list" id="top10FocoEscape"></ul>
+  </div>
+
+  <div class="card">
+    <button class="btn btn-send" id="btnEnviarFocoWhats">📲 Enviar Dashboard por WhatsApp</button>
+  </div>
+</section>
+
+<!-- REGISTRAR -->
+<section class="view active" id="view-registrar">
+  <div class="card">
+    <h2>➕ Registro de Retrabalho</h2>
+    <label>OPRE</label>
+    <input type="text" id="inpOpre" inputmode="numeric" placeholder="Número da OPRE">
+    <p id="ultimaOpreInfo" style="font-size:13px; font-weight:700; color:var(--text); margin:4px 0 0;">—</p>
+
+    <div class="row">
+      <div>
+        <label>Placa <span style="font-weight:400; color:var(--text-soft); text-transform:none;">(opcional)</span></label>
+        <select id="selPlaca"><option value="">Selecione</option></select>
+      </div>
+      <div>
+        <label>Modelo <span style="font-weight:400; color:var(--text-soft); text-transform:none;">(opcional)</span></label>
+        <div class="chip-group" id="chipModelo">
+          <button type="button" class="chip" data-modelo="Polo">Polo</button>
+          <button type="button" class="chip" data-modelo="Tera">Tera</button>
+        </div>
+      </div>
+    </div>
+
+    <label>Componente</label>
+    <div class="chip-group" id="chipComponentes"></div>
+
+    <label>Lado <span style="font-weight:400; color:var(--text-soft); text-transform:none;">(pode marcar mais de um)</span></label>
+    <div class="chip-group" id="chipLados"></div>
+
+    <label>Tipo de Defeito</label>
+    <div class="chip-group" id="chipDefeitos"></div>
+
+    <label>Observações</label>
+    <textarea id="inpObs" placeholder="Opcional"></textarea>
+
+    <div class="row" style="margin-top:14px;">
+      <div class="card" style="background:var(--bg); margin:0;">
+        <div style="font-size:12px; color:var(--text-soft); font-weight:700;">SKILLIT CALCULADA</div>
+        <div style="font-size:22px; font-weight:800; margin-top:4px;" id="skillitPreview">—</div>
+      </div>
+      <div class="card" style="background:var(--bg); margin:0;">
+        <div style="font-size:12px; color:var(--text-soft); font-weight:700;">ELEFANTE CALCULADO</div>
+        <div style="font-size:22px; font-weight:800; margin-top:4px;" id="elefantePreview">—</div>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer; margin:10px 0 0;">
+          <input type="checkbox" id="chkForaElefante" style="width:16px; height:16px; accent-color:var(--red); flex-shrink:0;">
+          <span style="font-size:14px; font-weight:700; color:var(--red); line-height:1.3;">⚠️ Carroceria fora do Elefante</span>
+        </label>
+        <div id="campoElefanteReal" style="display:none; margin-top:6px;">
+          <input type="text" id="inpElefanteReal" placeholder="Elefante real" style="font-size:12.5px; padding:7px;">
+        </div>
+      </div>
+    </div>
+    <p id="dicaForaElefante" style="display:none; font-size:11.5px; color:var(--text-soft); margin-top:6px;">
+      ⚠️ Com essa marcação, dá pra salvar só a anomalia — componente, lado e defeito ficam opcionais.
+    </p>
+
+    <button class="btn btn-primary" id="btnSalvarRetrabalho">💾 Salvar Retrabalho</button>
+  </div>
+
+  <div class="card">
+    <h2>🕓 Últimos Registros <span class="cnt" id="ultimosCnt"></span></h2>
+    <div id="ultimosRegistros"></div>
+  </div>
+</section>
+
+<!-- HEATMAP -->
+<section class="view" id="view-heatmap">
+  <div class="card">
+    <h2 id="heatmapTitulo">🗺️ Mapa de Calor das Skillits</h2>
+    <div class="chip-group" style="margin-bottom:10px;">
+      <button type="button" class="chip active" id="chipHeatSkillit">Skillit</button>
+      <button type="button" class="chip" id="chipHeatElefante">Elefante</button>
+    </div>
+    <div class="heatmap-grid" id="heatmapGrid"></div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--green)"></i> Sem ocorrência</span>
+      <span><i class="dot" style="background:var(--yellow)"></i> Poucas</span>
+      <span><i class="dot" style="background:var(--orange)"></i> Muitas</span>
+      <span><i class="dot" style="background:var(--red)"></i> Crítica</span>
+    </div>
+  </div>
+</section>
+
+<!-- PESQUISAR -->
+<section class="view" id="view-pesquisar">
+  <div class="card">
+    <h2>🔍 Pesquisar OPRE</h2>
+    <input type="text" id="inpPesquisaOpre" inputmode="numeric" placeholder="Digite a OPRE">
+    <button class="btn btn-primary" id="btnPesquisar">Pesquisar</button>
+    <div id="resultadoPesquisa" style="margin-top:12px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>Filtros de Período/Setor</h2>
+    <div class="filters-row">
+      <div><label>Data início</label><input type="date" id="fltInicio"></div>
+      <div><label>Data fim</label><input type="date" id="fltFim"></div>
+      <div><label>Turno</label>
+        <select id="fltTurno"><option value="">Todos</option><option>1º Turno</option><option>2º Turno</option><option>Fora de Turno</option></select>
+      </div>
+      <div><label>Skillit</label><select id="fltSkillit"><option value="">Todas</option></select></div>
+    </div>
+    <button class="btn btn-outline" id="btnAplicarFiltro">Aplicar Filtros</button>
+    <div id="resultadoFiltro" style="margin-top:12px;"></div>
+  </div>
+</section>
+
+<!-- CADASTROS -->
+<section class="view" id="view-cadastros">
+  <div class="card">
+    <h2>🔢 Sequência das Skillits <span class="cnt" id="cntSkillits"></span></h2>
+    <div class="row">
+      <input type="text" id="inpNovaPosicao" placeholder="Posição na linha" inputmode="numeric">
+      <input type="text" id="inpNovaSkillit" placeholder="Skillit física">
+    </div>
+    <button class="btn btn-primary btn-sm" id="btnAddSkillit" style="width:100%; margin-top:8px;">Adicionar / Atualizar</button>
+    <div id="listaSkillits" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>🅿️ Skillits Reserva <span class="cnt" id="cntSkillitsReserva"></span></h2>
+    <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">
+      Skillits paradas fora do ciclo, só entram se uma das 20 rodando quebrar. Ao trocar, atualize a posição correspondente lá em cima com o número da reserva usada.
+    </p>
+    <div class="row">
+      <input type="text" id="inpNovaSkillitReserva" placeholder="Nº da Skillit reserva">
+      <button class="btn btn-primary btn-sm" id="btnAddSkillitReserva">Adicionar</button>
+    </div>
+    <div id="listaSkillitsReserva" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>🐘 Sequência dos Elefantes <span class="cnt" id="cntElefantes"></span></h2>
+    <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">Suporte que transporta a carroceria pela linha de montagem.</p>
+
+    <label>Gerar sequência automática (001, 002, 003...)</label>
+    <div class="row">
+      <input type="number" id="inpQtdElefantes" min="1" placeholder="Quantidade total (ex: 301)">
+      <button class="btn btn-outline btn-sm" id="btnGerarElefantes">Gerar</button>
+    </div>
+    <p style="font-size:11px; color:var(--text-soft); margin:4px 0 12px;">
+      Gera as posições 1 até a quantidade informada, com o número do elefante igual à posição (001, 002... até o total), substituindo a sequência atual.
+    </p>
+
+    <label>Ou cadastrar/editar manualmente</label>
+    <div class="row">
+      <input type="text" id="inpNovaPosicaoElefante" placeholder="Posição na linha" inputmode="numeric">
+      <input type="text" id="inpNovoElefante" placeholder="Nº do elefante">
+    </div>
+    <button class="btn btn-primary btn-sm" id="btnAddElefante" style="width:100%; margin-top:8px;">Adicionar / Atualizar</button>
+    <div id="listaElefantes" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>🔄 Volta da Numeração de OPRE (001-999)</h2>
+    <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">
+      Como a OPRE volta para 001 depois de 999, o contador legado continua sendo usado no cálculo do Elefante. A sequência da Skillit possui controle próprio.
+    </p>
+    <p id="opreCicloInfo" style="font-size:12.5px; font-weight:600; color:var(--text);">—</p>
+    <button class="btn btn-outline btn-sm" id="btnResetarCiclo" style="width:100%;">Resetar contagem de voltas</button>
+  </div>
+
+  <div class="card">
+    <h2>🔄 Referência de OPRE — Elefante</h2>
+    <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">
+      Esta calibração permanece para o cálculo do Elefante. A Skillit agora usa um ciclo independente de 20 posições: OPRE nova em ordem avança uma posição, mesmo quando a numeração salta; OPRE repetida mantém a Skillit atribuída.
+    </p>
+    <label>OPRE conhecida</label>
+    <input type="text" id="inpCalibOpre" inputmode="numeric" placeholder="Ex: 034">
+    <label>Skillit correspondente</label>
+    <select id="selCalibSkillit"></select>
+    <label>Elefante correspondente</label>
+    <select id="selCalibElefante"></select>
+    <button class="btn btn-primary btn-sm" id="btnSalvarCalibracao" style="width:100%; margin-top:8px;">Salvar calibração</button>
+    <div id="calibracaoAtual" style="margin-top:10px; font-size:12.5px; color:var(--text-soft);"></div>
+  </div>
+
+  <div class="card">
+    <h2>🔧 Componentes <span class="cnt" id="cntComponentes"></span></h2>
+    <div class="row">
+      <input type="text" id="inpNovoComponente" placeholder="Nome do componente">
+      <button class="btn btn-primary btn-sm" id="btnAddComponente">Adicionar</button>
+    </div>
+    <div id="listaComponentes" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>↔️ Lados por Componente</h2>
+    <label>Componente</label>
+    <select id="selComponenteLado"></select>
+    <div class="row" style="margin-top:8px;">
+      <input type="text" id="inpNovoLado" placeholder="Nome do lado (ex: Direito)">
+      <button class="btn btn-primary btn-sm" id="btnAddLado">Adicionar</button>
+    </div>
+    <div id="listaLados" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>⚠️ Tipos de Defeito <span class="cnt" id="cntDefeitos"></span></h2>
+    <div class="row">
+      <input type="text" id="inpNovoDefeito" placeholder="Nome do defeito">
+      <button class="btn btn-primary btn-sm" id="btnAddDefeito">Adicionar</button>
+    </div>
+    <div id="listaDefeitos" style="margin-top:10px;"></div>
+  </div>
+
+  <div class="card">
+    <h2>🔔 Alerta de Skillit Crítica</h2>
+    <label>Disparar alerta quando uma Skillit atingir (nº de retrabalhos no dia)</label>
+    <input type="number" id="inpLimiteAlerta" min="1" value="5">
+    <button class="btn btn-outline" id="btnSalvarLimite">Salvar limite</button>
+  </div>
+</section>
+
+<!-- RELATORIOS -->
+<section class="view" id="view-relatorios">
+  <div class="card">
+    <h2>📄 Exportar Relatório</h2>
+    <p style="font-size:12.5px; color:var(--text-soft); margin-bottom:10px;">
+      Exporta os retrabalhos filtrados na aba Pesquisar (ou todos, se nenhum filtro aplicado).
+    </p>
+    <button class="btn btn-dark" id="btnExportCsv">⬇️ Exportar CSV</button>
+    <button class="btn btn-outline" id="btnImprimir">🖨️ Imprimir</button>
+  </div>
+
+  <div class="card">
+    <h2>📊 Relatório PDF — Skillits &amp; Tanque de Combustível</h2>
+    <p style="font-size:12.5px; color:var(--text-soft); margin-bottom:10px;">
+      Dashboard completo em PDF: visão geral das Skillits + análise do Tanque de Combustível por posição, no período escolhido.
+    </p>
+    <label>Período</label>
+    <div class="chip-group" id="chipPeriodoPdf">
+      <button type="button" class="chip active" data-periodo="diario">Diário (hoje)</button>
+      <button type="button" class="chip" data-periodo="semanal">Semanal (7 dias)</button>
+      <button type="button" class="chip" data-periodo="mensal">Mensal (30 dias)</button>
+      <button type="button" class="chip" data-periodo="personalizado">Personalizado</button>
+    </div>
+    <div id="pdfPeriodoCustomRow" class="row" style="display:none; margin-top:10px;">
+      <div><label>De</label><input type="date" id="pdfInicioCustom"></div>
+      <div><label>Até</label><input type="date" id="pdfFimCustom"></div>
+    </div>
+    <button class="btn btn-primary" id="btnGerarPdf" style="margin-top:12px;">📄 Baixar Relatório PDF</button>
+    <button class="btn btn-send" id="btnEnviarPdfWhats">📲 Enviar PDF por WhatsApp</button>
+  </div>
+
+  <div class="card">
+    <h2>💾 Backup e Compartilhamento</h2>
+    <p style="font-size:12.5px; color:var(--text-soft); margin-bottom:10px;">
+      O backup salva a configuração (Skillits, Elefantes, Componentes, Lados, Defeitos, Calibração e Equipe) em um arquivo — útil pra restaurar se o Firestore falhar ou trocar de projeto. Não inclui o histórico de retrabalhos (esse fica seguro no Firestore).
+    </p>
+    <button class="btn btn-dark" id="btnBackupJson">💾 Baixar Backup (.json)</button>
+    <button class="btn btn-outline" id="btnRestaurarBackup">📂 Restaurar Backup</button>
+    <input type="file" id="inpRestaurarBackup" accept="application/json" style="display:none;">
+    <button class="btn btn-send" id="btnEnviarWhats">📲 Enviar Resumo do Dia por WhatsApp</button>
+  </div>
+
+  <div class="card">
+    <h2>📋 Todos os Registros <span class="cnt" id="cntTodos"></span></h2>
+    <div style="overflow-x:auto;">
+      <table id="tabelaTodos">
+        <thead><tr><th>OPRE</th><th>Skillit</th><th>Elefante</th><th>Fora do Elefante</th><th>Modelo</th><th>Placa</th><th>Comp.</th><th>Lado</th><th>Defeito</th><th>Data</th><th>Turno</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- MODAL SKILLIT DETAIL -->
+<div class="modal-overlay" id="modalSkillit">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="modalSkillitTitle">Skillit</h3>
+      <button class="close-x" data-close="modalSkillit">✕</button>
+    </div>
+    <button class="btn btn-send btn-sm" id="btnEnviarDetalheSkillitWhats" style="width:100%; margin-bottom:10px;">📲 Enviar este detalhe por WhatsApp</button>
+    <div id="modalSkillitBody"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalDetalheSkillitImagem">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>📲 Detalhe da Skillit</h3>
+      <button class="close-x" data-close="modalDetalheSkillitImagem">✕</button>
+    </div>
+    <canvas id="canvasDetalheSkillit" style="width:100%; border-radius:10px; border:1px solid var(--border); display:block;"></canvas>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn btn-send" id="btnCompartilharDetalheSkillit">📲 Compartilhar no WhatsApp</button>
+      <button class="btn btn-outline" id="btnBaixarDetalheSkillit">⬇️ Baixar Imagem</button>
+    </div>
+    <button class="btn btn-dark" id="btnBaixarDetalheSkillitPdf" style="margin-top:8px;">📄 Baixar em PDF</button>
+  </div>
+</div>
+
+<!-- MODAL PRESENÇA / EQUIPE -->
+<div class="modal-overlay" id="modalPresenca">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>👥 Quem está usando</h3>
+      <button class="close-x" data-close="modalPresenca">✕</button>
+    </div>
+    <div id="listaPresenca"></div>
+    <div class="row" style="margin-top:10px;">
+      <button class="btn btn-outline btn-sm" id="btnAtualizarPresenca" style="flex:1;">🔄 Atualizar agora</button>
+      <button class="btn btn-outline btn-sm" id="btnGerenciarPessoas" style="flex:1;">⚙️ Gerenciar pessoas</button>
+    </div>
+    <div id="painelGerenciarPessoas" style="display:none; margin-top:14px; border-top:1px solid var(--border); padding-top:12px;">
+      <label>Meu nome (identifica este dispositivo)</label>
+      <select id="selMeuNome"><option value="">Selecione...</option></select>
+
+      <label>Adicionar nova pessoa</label>
+      <div class="row">
+        <input type="text" id="inpNovaPessoa" placeholder="Nome">
+        <select id="selNovaPessoaPapel">
+          <option value="Monitor(a)">Monitor(a)</option>
+          <option value="Líder">Líder</option>
+          <option value="Manutenção">Manutenção</option>
+          <option value="Supervisor(a)">Supervisor(a)</option>
+          <option value="Gerente">Gerente</option>
+        </select>
+      </div>
+      <button class="btn btn-primary btn-sm" id="btnAddPessoa" style="width:100%; margin-top:8px;">Adicionar</button>
+      <div id="listaPessoasCadastro" style="margin-top:8px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL RESUMO EM IMAGEM -->
+<div class="modal-overlay" id="modalResumoImagem">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>📲 Resumo do Dia</h3>
+      <button class="close-x" data-close="modalResumoImagem">✕</button>
+    </div>
+    <canvas id="canvasResumo" style="width:100%; border-radius:10px; border:1px solid var(--border); display:block;"></canvas>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn btn-send" id="btnCompartilharResumo">📲 Compartilhar no WhatsApp</button>
+      <button class="btn btn-outline" id="btnBaixarResumo">⬇️ Baixar Imagem</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalFocoImagem">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>🎯 Dashboard Foco</h3>
+      <button class="close-x" data-close="modalFocoImagem">✕</button>
+    </div>
+    <canvas id="canvasFoco" style="width:100%; border-radius:10px; border:1px solid var(--border); display:block;"></canvas>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn btn-send" id="btnCompartilharFoco">📲 Compartilhar no WhatsApp</button>
+      <button class="btn btn-outline" id="btnBaixarFoco">⬇️ Baixar Imagem</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   VW SKILLIT TRACKER — estado global e configuração
+   ========================================================= */
+
+// ⚠️ Preencha com as credenciais do seu projeto Firebase (Firestore).
+// Crie o projeto em https://console.firebase.google.com, ative o Firestore
+// e cole aqui a config gerada em "Configurações do projeto > Seus apps".
+const firebaseConfig = {
+  apiKey: "AIzaSyAJCgFSVEPTyydDAMc5QbBPnSBq2cWohHc",
+  authDomain: "fahrwerk-smartflow.firebaseapp.com",
+  projectId: "fahrwerk-smartflow",
+  storageBucket: "fahrwerk-smartflow.firebasestorage.app",
+  messagingSenderId: "1084077814941",
+  appId: "1:1084077814941:web:65242c953608de5ddad074"
+};
+
+let db = null;
+let auth = null;
+let firestoreReady = false;
+let firebaseAuthenticated = false;
+let deviceAuthorized = false;
+let deviceUid = null;
+let firebaseListenersAttached = false;
+let authorizationRetryTimer = null;
+let checkingDeviceAuthorization = false;
+
+const STORAGE_KEY = "skillit_tracker_v1";
+
+const state = {
+  skillits: [],      // [{posicao, skillit}]
+  skillitsReserva: [], // [nº da skillit] — fora do ciclo, só entram se uma das 20 rodando quebrar
+  elefantes: [],     // [{posicao, elefante}]  — suporte que transporta a carroceria pela linha
+  componentes: [],   // [{nome, lados:[...]}]
+  defeitos: [],      // [nome]
+  retrabalhos: [],   // [{opre, skillit, elefante, componente, lado, defeito, obs, data, hora, turno, seq, ts}]
+  limiteAlerta: 5,
+  filtroAtivo: null,
+  heatmapModo: "skillit", // "skillit" | "elefante"
+  calibracao: { opre: null, skillit: null, elefante: null }, // ponto de referência quando uma OPRE é pulada (opre aqui é o valor GLOBAL, ver calcularOpreGlobal)
+  opreCiclo: { voltas: 0, ultimaOpre: null }, // legado e cálculo de Elefante
+  skillitCiclo: null, // sequência independente da OPRE: {sequencia, voltas, ultimaOpre, ultimaSkillit, ultimaPosicao}
+  skillitOpreMap: {}, // cache local de OPREs já mapeadas, usado somente sem Firebase
+  pessoas: [],     // [{nome, papel}] — equipe cadastrada (papel: Monitor/Líder/Manutenção/Supervisor/Gerente), mostrada no painel de presença
+  presenca: {}     // {nome: {nome, ts}} — heartbeat de quem está online, via Firestore
+};
+
+// seed padrão (usado apenas se não houver nada salvo ainda)
+function seedPadrao(){
+  if(state.skillits.length === 0){
+    for(let i=1;i<=20;i++) state.skillits.push({posicao:i, skillit:String(i).padStart(2,"0")});
+  }
+  if(state.elefantes.length === 0){
+    for(let i=1;i<=301;i++) state.elefantes.push({posicao:i, elefante:String(i).padStart(3,"0")});
+  }
+  if(state.pessoas.length === 0){
+    state.pessoas = [
+      {nome:"Fabio", papel:"Monitor(a)"},
+      {nome:"Fernando", papel:"Monitor(a)"},
+      {nome:"Marcelo", papel:"Líder"},
+      {nome:"Juliana", papel:"Monitor(a)"}
+    ];
+  }
+  if(state.componentes.length === 0){
+    state.componentes = [
+      {nome:"Motor", lados:["Direito","Esquerdo"]},
+      {nome:"Escapamento", lados:["Central","Dianteiro","Traseiro"]},
+      {nome:"Tanque de Combustível", lados:["Direito","Esquerdo","Central"]},
+      {nome:"Alavanca de Mudanças", lados:["Central"]}
+    ];
+  }
+  if(state.defeitos.length === 0){
+    state.defeitos = ["Parafuso travado","Porca travada","Fora de furação","Rosca danificada","Peça desalinhada","Componente empenado","Furo deslocado","Outro"];
+  }
+}
+
+/* =========================================================
+   PERSISTÊNCIA — Firestore com fallback localStorage
+   ========================================================= */
+function localSave(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+function localLoad(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(raw){
+    try{
+      const parsed = JSON.parse(raw);
+      Object.assign(state, parsed);
+    }catch(e){ console.error("Erro ao carregar localStorage", e); }
+  }
+}
+
+function initFirebase(){
+  firestoreReady=false;
+  firebaseAuthenticated=false;
+  deviceAuthorized=false;
+  atualizarStatusLocal();
+}
+function atualizarStatusLocal(){
+  const el=document.getElementById("firebaseStatus");
+  if(el) el.textContent="💾 Modo local — dados neste dispositivo";
+}
+function persistConfig(){
+  localSave();
+  renderAll();
+}
+function persistRetrabalho(registro){
+  registro.id = registro.id || ("local_" + registro.ts + "_" + Math.random().toString(36).slice(2,8));
+  state.retrabalhos.unshift(registro);
+  localSave();
+  renderAll();
+}
+function apagarRegistro(id){
+  if(!id) return;
+  if(!confirm("Apagar este registro de retrabalho? Essa ação não pode ser desfeita.")) return;
+  state.retrabalhos = state.retrabalhos.filter(r=>r.id!==id);
+  localSave();
+  renderAll();
+  toast("Registro apagado");
+}
+
+/* =========================================================
+   CÁLCULO DA SKILLIT / ELEFANTE — função isolada, sem valores fixos
+   Suporta calibração: quando uma OPRE é pulada na linha, o ciclo
+   simples desalinha. Se houver uma calibração salva (uma OPRE
+   conhecida + a Skillit/Elefante real correspondente), o
+   deslocamento é calculado a partir desse ponto de referência.
+
+   Suporta também a VOLTA da numeração de OPRE (001 a 999, depois
+   volta pra 001). Como nem 20 (Skillits) nem 301 (Elefantes) são
+   múltiplos de 999, tratar a OPRE só pelo número exibido (1 a 999)
+   faz o ciclo desalinhar toda vez que a numeração dá a volta. Por
+   isso o app converte a OPRE pra um número "global" contínuo:
+   global = (voltas_já_dadas × 999) + número_da_OPRE.
+   As voltas são detectadas automaticamente: se a OPRE digitada for
+   bem menor que a última registrada, entende-se que a numeração deu
+   a volta (999 → 001) e incrementa o contador — que fica salvo e
+   sincronizado no Firestore, valendo pra todos os dispositivos.
+   ========================================================= */
+const TAMANHO_CICLO_OPRE = 999;
+const LIMIAR_QUEDA_VOLTA = 500; // queda maior que isso = considera nova volta, não erro de digitação
+
+function calcularOpreGlobal(opreNum, comprometer){
+  let voltas = state.opreCiclo.voltas || 0;
+  const ultima = state.opreCiclo.ultimaOpre;
+  let novaVolta = false;
+
+  if(ultima !== null && ultima !== undefined && opreNum < ultima && (ultima - opreNum) > LIMIAR_QUEDA_VOLTA){
+    voltas += 1;
+    novaVolta = true;
+  }
+
+  const global = voltas * TAMANHO_CICLO_OPRE + opreNum;
+
+  if(comprometer){
+    const mudou = (voltas !== state.opreCiclo.voltas) || (state.opreCiclo.ultimaOpre !== opreNum);
+    state.opreCiclo.voltas = voltas;
+    state.opreCiclo.ultimaOpre = opreNum;
+    if(mudou) persistConfig();
+    if(novaVolta) toast(`🔄 Nova volta da numeração de OPRE detectada (999→001) — recalculando automaticamente`);
+  }
+
+  return { global, novaVolta };
+}
+
+function calcularPorSequenciaGlobal(opreGlobal, sequencia, campoValor, valorCalibrado, opreCalibradoGlobal){
+  const qtd = sequencia.length;
+  if(qtd === 0 || opreGlobal === null || isNaN(opreGlobal)) return null;
+  const seqOrdenada = [...sequencia].sort((a,b)=>a.posicao-b.posicao);
+
+  if(opreCalibradoGlobal !== null && opreCalibradoGlobal !== undefined && valorCalibrado){
+    const idxRef = seqOrdenada.findIndex(s => String(s[campoValor]) === String(valorCalibrado));
+    if(idxRef !== -1){
+      const delta = opreGlobal - opreCalibradoGlobal;
+      const idx = (((idxRef + delta) % qtd) + qtd) % qtd;
+      return seqOrdenada[idx][campoValor];
+    }
+  }
+  const idx = (((opreGlobal - 1) % qtd) + qtd) % qtd;
+  return seqOrdenada[idx][campoValor];
+}
+
+// Preview da Skillit: a OPRE identifica a carroceria, mas o salto numérico
+// nunca vira múltiplos avanços. Cada nova OPRE em ordem avança exatamente
+// uma posição; a repetição da mesma OPRE mantém a Skillit já atribuída.
+// Referência física confirmada: OPRE 523 corresponde à posição 6 (Skillit 22).
+const SKILLIT_OPRE_REFERENCIA = 523;
+const SKILLIT_POSICAO_REFERENCIA = 6;
+function validarSkillitsAtivas(){
+  const seq = [...state.skillits].sort((a,b)=>Number(a.posicao)-Number(b.posicao));
+  if(seq.length !== 20) return {ok:false, erro:"É necessário cadastrar exatamente 20 Skillits ativas."};
+  for(let i=0;i<20;i++){
+    if(Number(seq[i].posicao)!==i+1) return {ok:false, erro:"As posições ativas devem ser únicas e sequenciais de 1 a 20."};
+    if(!String(seq[i].skillit||"").trim()) return {ok:false, erro:"Existe uma Skillit sem identificação cadastrada."};
+  }
+  if(new Set(seq.map(x=>String(x.skillit).trim())).size!==20) return {ok:false, erro:"Não pode haver números de Skillit duplicados nas 20 posições ativas."};
+  return {ok:true, sequencia:seq};
+}
+function opreDeuVolta(ultima, atual){
+  return Number(ultima)>=900 && Number(atual)<=100;
+}
+function distanciaOpreDesdeReferencia(opreNum){
+  return ((Number(opreNum)-SKILLIT_OPRE_REFERENCIA+999)%999);
+}
+function posicaoSkillitPorOpre(opreNum){
+  const avancos=distanciaOpreDesdeReferencia(opreNum);
+  return (((SKILLIT_POSICAO_REFERENCIA-1-avancos)%20)+20)%20+1;
+}
+function calcularSkillit(opre){
+  const opreNum=parseInt(String(opre).replace(/\D/g,""),10);
+  if(!Number.isInteger(opreNum)||opreNum<1||opreNum>999)return null;
+  const validacao=validarSkillitsAtivas();
+  if(!validacao.ok)return null;
+  const pos=posicaoSkillitPorOpre(opreNum);
+  return validacao.sequencia[pos-1]?.skillit||null;
+}
+function calcularElefante(opre){
+  const opreNum = parseInt(String(opre).replace(/\D/g,""), 10);
+  if(isNaN(opreNum)) return null;
+  const { global } = calcularOpreGlobal(opreNum, false);
+  return calcularPorSequenciaGlobal(global, state.elefantes, "elefante", state.calibracao.elefante, state.calibracao.opre);
+}
+
+/* =========================================================
+   UTILITÁRIOS
+   ========================================================= */
+function pad(n){ return String(n).padStart(2,"0"); }
+// IMPORTANTE: nunca usar toISOString() pra calcular "hoje" — ele retorna a data em UTC,
+// e no Brasil (UTC-3) isso faz a data virar "amanhã" a partir de ~21h locais, desalinhando
+// os filtros de "hoje/semana/mês" bem no fim do turno. Sempre usar a data LOCAL do aparelho.
+function dataLocalISO(d){
+  const y = d.getFullYear();
+  const m = String(d.getMonth()+1).padStart(2,"0");
+  const dia = String(d.getDate()).padStart(2,"0");
+  return `${y}-${m}-${dia}`;
+}
+function nowParts(){
+  const d = new Date();
+  return {
+    dataISO: dataLocalISO(d),
+    dataBR: `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`,
+    hora: `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
+    turno: turnoAtual(d)
+  };
+}
+// Grade real do setor Fahrwerk:
+// 1º Turno — seg a sex 06:00-15:00 | sáb 06:00-12:00
+// 2º Turno — seg a sex 15:00-23:45 | sáb 12:00-18:00
+// Fora dessa janela (madrugada, domingo, após 23:45, após 18h sábado) => "Fora de Turno"
+function turnoAtual(d){
+  const dia = d.getDay(); // 0=Domingo ... 6=Sábado
+  const horaDecimal = d.getHours() + d.getMinutes()/60;
+  if(dia >= 1 && dia <= 5){ // segunda a sexta
+    if(horaDecimal >= 6 && horaDecimal < 15) return "1º Turno";
+    if(horaDecimal >= 15 && horaDecimal < 23.75) return "2º Turno";
+    return "Fora de Turno";
+  }
+  if(dia === 6){ // sábado
+    if(horaDecimal >= 6 && horaDecimal < 12) return "1º Turno";
+    if(horaDecimal >= 12 && horaDecimal < 18) return "2º Turno";
+    return "Fora de Turno";
+  }
+  return "Fora de Turno"; // domingo
+}
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"), 2200);
+}
+function updateHeaderClock(){
+  const n = nowParts();
+  document.getElementById("dataHoraAtual").textContent = `${n.dataBR} ${n.hora}`;
+  document.getElementById("turnoAtual").textContent = n.turno;
+}
+setInterval(updateHeaderClock, 1000);
+
+/* =========================================================
+   NAVEGAÇÃO
+   ========================================================= */
+document.querySelectorAll("nav.tabs button").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    document.querySelectorAll("nav.tabs button").forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
+    document.getElementById("view-"+btn.dataset.view).classList.add("active");
+    renderAll();
+  });
+});
+
+document.getElementById("themeToggle").addEventListener("click", ()=>{
+  const body = document.body;
+  const isDark = body.getAttribute("data-theme") === "dark";
+  body.setAttribute("data-theme", isDark ? "light" : "dark");
+  document.getElementById("themeToggle").textContent = isDark ? "🌙" : "☀️";
+  localStorage.setItem("skillit_theme", isDark ? "light" : "dark");
+});
+(function initTheme(){
+  const saved = localStorage.getItem("skillit_theme");
+  if(saved === "dark"){
+    document.body.setAttribute("data-theme","dark");
+    document.getElementById("themeToggle").textContent = "☀️";
+  }
+})();
+
+document.querySelectorAll("[data-close]").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    document.getElementById(btn.dataset.close).classList.remove("open");
+  });
+});
+
+/* =========================================================
+   FORM REGISTRAR — seleção de componente/lado/defeito via chips
+   ========================================================= */
+let selecionado = { componente:null, lados:[], defeito:null, modelo:null };
+
+function popularPlacaOptions(){
+  const sel = document.getElementById("selPlaca");
+  if(sel.options.length > 1) return; // já populado
+  for(let i=1;i<=80;i++){
+    const opt = document.createElement("option");
+    opt.value = i; opt.textContent = `Placa ${i}`;
+    sel.appendChild(opt);
+  }
+}
+popularPlacaOptions();
+
+document.querySelectorAll("#chipModelo .chip").forEach(chip=>{
+  chip.addEventListener("click", ()=>{
+    selecionado.modelo = chip.dataset.modelo;
+    document.querySelectorAll("#chipModelo .chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+  });
+});
+
+function renderUltimaOpreInfo(){
+  const el = document.getElementById("ultimaOpreInfo");
+  if(!el) return;
+  const ultima = state.opreCiclo ? state.opreCiclo.ultimaOpre : null;
+  el.innerHTML = ultima !== null && ultima !== undefined
+    ? `<span style="font-weight:400; color:var(--text-soft);">Última OPRE registrada:</span> ${String(ultima).padStart(3,"0")}`
+    : `<span style="font-weight:400; color:var(--text-soft);">Nenhuma OPRE registrada ainda</span>`;
+}
+
+function renderChipsRegistrar(){
+  renderUltimaOpreInfo();
+  const cComp = document.getElementById("chipComponentes");
+  cComp.innerHTML = "";
+  state.componentes.forEach(c=>{
+    const chip = document.createElement("button");
+    chip.type="button"; chip.className="chip" + (selecionado.componente===c.nome ? " active":"");
+    chip.textContent = c.nome;
+    chip.addEventListener("click", ()=>{
+      selecionado.componente = c.nome;
+      selecionado.lados = [];
+      renderChipsRegistrar();
+    });
+    cComp.appendChild(chip);
+  });
+
+  const cLado = document.getElementById("chipLados");
+  cLado.innerHTML = "";
+  const comp = state.componentes.find(c=>c.nome===selecionado.componente);
+  (comp ? comp.lados : []).forEach(l=>{
+    const chip = document.createElement("button");
+    chip.type="button"; chip.className="chip" + (selecionado.lados.includes(l) ? " active":"");
+    chip.textContent = l;
+    chip.addEventListener("click", ()=>{
+      const idx = selecionado.lados.indexOf(l);
+      if(idx === -1) selecionado.lados.push(l);
+      else selecionado.lados.splice(idx,1);
+      renderChipsRegistrar();
+    });
+    cLado.appendChild(chip);
+  });
+
+  const cDef = document.getElementById("chipDefeitos");
+  cDef.innerHTML = "";
+  state.defeitos.forEach(d=>{
+    const chip = document.createElement("button");
+    chip.type="button"; chip.className="chip" + (selecionado.defeito===d ? " active":"");
+    chip.textContent = d;
+    chip.addEventListener("click", ()=>{ selecionado.defeito = d; renderChipsRegistrar(); });
+    cDef.appendChild(chip);
+  });
+
+  updateSkillitPreview();
+}
+
+function updateSkillitPreview(){
+  const opre = document.getElementById("inpOpre").value;
+  const sk = calcularSkillit(opre);
+  const el = calcularElefante(opre);
+  document.getElementById("skillitPreview").textContent = sk ? `Skillit ${sk}` : "—";
+  document.getElementById("elefantePreview").textContent = el ? `Elefante ${el}` : "—";
+}
+document.getElementById("inpOpre").addEventListener("input", updateSkillitPreview);
+
+document.getElementById("chkForaElefante").addEventListener("change", (e)=>{
+  document.getElementById("campoElefanteReal").style.display = e.target.checked ? "block" : "none";
+  document.getElementById("dicaForaElefante").style.display = e.target.checked ? "block" : "none";
+});
+
+// Registra a Skillit e o retrabalho em uma única transação Firestore.
+// O documento de controle é a fonte oficial compartilhada entre dispositivos.
+async function salvarRetrabalhoComSkillit(opreNum, registroBase){
+  
+  const validacao=validarSkillitsAtivas();
+  if(!validacao.ok) throw new Error(validacao.erro);
+  const skillits=validacao.sequencia;
+  const posicao=posicaoSkillitPorOpre(opreNum);
+  const skillit=skillits[posicao-1]?.skillit;
+  if(!skillit) throw new Error("Não foi possível determinar a Skillit desta OPRE.");
+  const sequencia=SKILLIT_POSICAO_REFERENCIA+distanciaOpreDesdeReferencia(opreNum);
+  const registro={...registroBase,skillit,skillitSequencia:sequencia,skillitPosicao:posicao,skillitAlgoritmo:"opre-invertida-v2"};
+  if(firestoreReady){
+    // Usa somente a gravação original da coleção retrabalhos.
+    // Não lê nem grava configuracoes/geral durante o salvamento: isso evita
+    // exigir permissões adicionais de leitura/escrita no documento de configuração.
+    const docRef=await db.collection("retrabalhos").add(registro);
+    return {skillit,sequencia,posicao,registro:{id:docRef.id,...registro}};
+  }
+  registro.id=registro.id||("local_"+registro.ts+"_"+Math.random().toString(36).slice(2,8));
+  state.retrabalhos.unshift(registro);
+  state.skillitCiclo={sequencia,voltas:0,ultimaOpre:opreNum,ultimaSkillit:skillit,ultimaPosicao:posicao};
+  localSave();
+  renderAll();
+  return {skillit,sequencia,posicao,registro};
+}
+
+document.getElementById("btnSalvarRetrabalho").addEventListener("click", async ()=>{
+  const opre = document.getElementById("inpOpre").value.trim();
+  if(!opre){ toast("Informe a OPRE"); return; }
+  const placa = document.getElementById("selPlaca").value; // opcional
+  const foraDoElefante = document.getElementById("chkForaElefante").checked;
+  const elefanteReal = document.getElementById("inpElefanteReal").value.trim() || null;
+
+  if(!foraDoElefante){
+    if(!selecionado.componente){ toast("Selecione o componente"); return; }
+    if(selecionado.lados.length===0){ toast("Selecione ao menos um lado"); return; }
+    if(!selecionado.defeito){ toast("Selecione o defeito"); return; }
+  }
+  const opreNum = parseInt(String(opre).replace(/\D/g,""), 10);
+  if(isNaN(opreNum)){ toast("OPRE inválida"); return; }
+  const validacaoSkillits=validarSkillitsAtivas();
+  if(!validacaoSkillits.ok){ toast(validacaoSkillits.erro); return; }
+  if(opreNum<1 || opreNum>999){ toast("OPRE deve estar entre 001 e 999"); return; }
+  // Elefante mantém o cálculo anterior; a Skillit passa a usar ciclo independente.
+  const { global: opreGlobal } = calcularOpreGlobal(opreNum, false);
+  const elf = calcularPorSequenciaGlobal(opreGlobal, state.elefantes, "elefante", state.calibracao.elefante, state.calibracao.opre);
+
+  const n = nowParts();
+  const registroBase = {
+    opre, elefante: elf || null,
+    foraDoElefante, elefanteReal,
+    placa: placa || null, modelo: selecionado.modelo || null,
+    componente: selecionado.componente || null,
+    lado: selecionado.lados.length ? selecionado.lados.join(", ") : null,
+    defeito: selecionado.defeito || null,
+    obs: document.getElementById("inpObs").value.trim(),
+    data: n.dataISO, dataBR: n.dataBR, hora: n.hora, turno: n.turno,
+    ts: Date.now(),
+    seq: state.retrabalhos.length + 1
+  };
+  let sk;
+  try{
+    const resultadoSkillit=await salvarRetrabalhoComSkillit(opreNum,registroBase);
+    sk=resultadoSkillit.skillit;
+    toast(foraDoElefante ? `✅ Registrado — Skillit ${sk} · ⚠️ Carroceria fora do Elefante` : `✅ Registrado — Skillit ${sk}${elf ? " · Elefante "+elf : ""}`);
+  }catch(err){
+    console.error("Falha ao registrar Skillit",err);
+    toast(err.message || "Erro ao registrar. Nenhuma sequência foi avançada.");
+    return;
+  }
+
+  document.getElementById("inpOpre").value = "";
+  document.getElementById("inpObs").value = "";
+  document.getElementById("selPlaca").value = "";
+  document.getElementById("chkForaElefante").checked = false;
+  document.getElementById("inpElefanteReal").value = "";
+  document.getElementById("campoElefanteReal").style.display = "none";
+  document.getElementById("dicaForaElefante").style.display = "none";
+  document.querySelectorAll("#chipModelo .chip").forEach(c=>c.classList.remove("active"));
+  selecionado = { componente:null, lados:[], defeito:null, modelo:null };
+  renderChipsRegistrar();
+  checarAlertaCritico(sk);
+});
+
+function checarAlertaCritico(skillit){
+  const hoje = nowParts().dataISO;
+  const count = state.retrabalhos.filter(r=>r.skillit===skillit && r.data===hoje).length;
+  if(count >= state.limiteAlerta){
+    toast(`⚠️ Skillit ${skillit} atingiu ${count} retrabalhos hoje!`);
+  }
+}
+
+/* =========================================================
+   CADASTROS
+   ========================================================= */
+document.getElementById("btnAddSkillit").addEventListener("click", ()=>{
+  const pos = document.getElementById("inpNovaPosicao").value.trim();
+  const sk = document.getElementById("inpNovaSkillit").value.trim();
+  if(!pos || !sk){ toast("Preencha posição e Skillit"); return; }
+  const posicao=Number(pos);
+  if(!Number.isInteger(posicao) || posicao<1 || posicao>20){ toast("A posição deve estar entre 1 e 20"); return; }
+  if(state.skillits.some(s=>String(s.skillit).trim()===sk && Number(s.posicao)!==posicao)){ toast("Esta Skillit já está cadastrada em outra posição"); return; }
+  const existing = state.skillits.find(s=>Number(s.posicao)===posicao);
+  if(existing){ existing.skillit = sk; }
+  else{ state.skillits.push({posicao, skillit:sk}); }
+  state.skillits.sort((a,b)=>a.posicao-b.posicao);
+  document.getElementById("inpNovaPosicao").value="";
+  document.getElementById("inpNovaSkillit").value="";
+  persistConfig();
+  toast("Sequência atualizada");
+});
+
+function renderListaSkillits(){
+  const el = document.getElementById("listaSkillits");
+  document.getElementById("cntSkillits").textContent = `(${state.skillits.length})`;
+  if(state.skillits.length===0){ el.innerHTML='<div class="empty-state">Nenhuma Skillit cadastrada</div>'; return; }
+  el.innerHTML = state.skillits.map(s=>`
+    <div class="list-item">
+      <span>Posição ${s.posicao} → <b>Skillit ${s.skillit}</b></span>
+      <button class="mini-del" data-pos="${s.posicao}">🗑️</button>
+    </div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.skillits = state.skillits.filter(s=>String(s.posicao)!==b.dataset.pos);
+      persistConfig(); toast("Removido");
+    });
+  });
+}
+
+function renderListaSkillitsReserva(){
+  const el = document.getElementById("listaSkillitsReserva");
+  document.getElementById("cntSkillitsReserva").textContent = `(${state.skillitsReserva.length})`;
+  if(state.skillitsReserva.length===0){ el.innerHTML='<div class="empty-state">Nenhuma reserva cadastrada</div>'; return; }
+  el.innerHTML = state.skillitsReserva.map(sk=>`
+    <div class="list-item">
+      <span>🅿️ Skillit ${sk}</span>
+      <button class="mini-del" data-sk="${sk}">🗑️</button>
+    </div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.skillitsReserva = state.skillitsReserva.filter(sk=>sk!==b.dataset.sk);
+      persistConfig(); toast("Removido");
+    });
+  });
+}
+
+document.getElementById("btnAddSkillitReserva").addEventListener("click", ()=>{
+  const sk = document.getElementById("inpNovaSkillitReserva").value.trim();
+  if(!sk){ toast("Informe o número da Skillit"); return; }
+  if(state.skillitsReserva.includes(sk)){ toast("Já cadastrada"); return; }
+  state.skillitsReserva.push(sk);
+  document.getElementById("inpNovaSkillitReserva").value = "";
+  persistConfig();
+  toast("Reserva adicionada");
+});
+
+document.getElementById("btnGerarElefantes").addEventListener("click", ()=>{
+  const qtd = parseInt(document.getElementById("inpQtdElefantes").value, 10);
+  if(!qtd || qtd < 1){ toast("Informe a quantidade total"); return; }
+  const digitos = String(qtd).length;
+  state.elefantes = [];
+  for(let i=1;i<=qtd;i++){
+    state.elefantes.push({ posicao:i, elefante:String(i).padStart(digitos,"0") });
+  }
+  persistConfig();
+  toast(`Sequência gerada: ${qtd} elefantes (${String(1).padStart(digitos,"0")} a ${String(qtd).padStart(digitos,"0")})`);
+});
+
+document.getElementById("btnAddElefante").addEventListener("click", ()=>{
+  const pos = document.getElementById("inpNovaPosicaoElefante").value.trim();
+  const el = document.getElementById("inpNovoElefante").value.trim();
+  if(!pos || !el){ toast("Preencha posição e nº do elefante"); return; }
+  const existing = state.elefantes.find(s=>String(s.posicao)===pos);
+  if(existing){ existing.elefante = el; }
+  else{ state.elefantes.push({posicao:parseInt(pos), elefante:el}); }
+  state.elefantes.sort((a,b)=>a.posicao-b.posicao);
+  document.getElementById("inpNovaPosicaoElefante").value="";
+  document.getElementById("inpNovoElefante").value="";
+  persistConfig();
+  toast("Sequência de elefantes atualizada");
+});
+
+function renderListaElefantes(){
+  const el = document.getElementById("listaElefantes");
+  document.getElementById("cntElefantes").textContent = `(${state.elefantes.length})`;
+  if(state.elefantes.length===0){ el.innerHTML='<div class="empty-state">Nenhum elefante cadastrado</div>'; return; }
+  el.innerHTML = state.elefantes.map(s=>`
+    <div class="list-item">
+      <span>Posição ${s.posicao} → <b>Elefante ${s.elefante}</b></span>
+      <button class="mini-del" data-pos="${s.posicao}">🗑️</button>
+    </div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.elefantes = state.elefantes.filter(s=>String(s.posicao)!==b.dataset.pos);
+      persistConfig(); toast("Removido");
+    });
+  });
+}
+
+function renderSelectsCalibracao(){
+  const selSk = document.getElementById("selCalibSkillit");
+  const selEl = document.getElementById("selCalibElefante");
+  const prevSk = selSk.value, prevEl = selEl.value;
+  selSk.innerHTML = state.skillits.map(s=>`<option value="${s.skillit}">Skillit ${s.skillit} (posição ${s.posicao})</option>`).join("");
+  selEl.innerHTML = state.elefantes.map(s=>`<option value="${s.elefante}">Elefante ${s.elefante} (posição ${s.posicao})</option>`).join("");
+  if(prevSk) selSk.value = prevSk;
+  if(prevEl) selEl.value = prevEl;
+
+  const c = state.calibracao;
+  const infoEl = document.getElementById("calibracaoAtual");
+  const rotuloOpre = (c && c.opreLabel) ? c.opreLabel : (c ? c.opre : null);
+  infoEl.textContent = (c && c.opre !== null && c.opre !== undefined)
+    ? `Calibração atual: OPRE ${rotuloOpre} = Skillit ${c.skillit} / Elefante ${c.elefante}`
+    : "Nenhuma calibração salva — usando ciclo simples (OPRE 1 = primeira posição).";
+
+  const volta = state.opreCiclo ? state.opreCiclo.voltas : 0;
+  const ultimaOpre = state.opreCiclo ? state.opreCiclo.ultimaOpre : null;
+  const infoVolta = document.getElementById("opreCicloInfo");
+  if(infoVolta){
+    infoVolta.textContent = ultimaOpre !== null
+      ? `Volta atual da numeração: ${volta + 1}ª (última OPRE vista: ${String(ultimaOpre).padStart(3,"0")})`
+      : "Ainda nenhuma OPRE registrada — a volta será detectada automaticamente.";
+  }
+}
+
+document.getElementById("btnSalvarCalibracao").addEventListener("click", ()=>{
+  const opre = document.getElementById("inpCalibOpre").value.trim();
+  const skillit = document.getElementById("selCalibSkillit").value;
+  const elefante = document.getElementById("selCalibElefante").value;
+  if(!opre){ toast("Informe a OPRE conhecida"); return; }
+  if(!skillit || !elefante){ toast("Cadastre Skillits e Elefantes primeiro"); return; }
+  const opreNum = parseInt(opre, 10);
+  if(isNaN(opreNum)){ toast("OPRE inválida"); return; }
+  const { global } = calcularOpreGlobal(opreNum, true); // também atualiza a referência de volta
+  state.calibracao = { opre: global, opreLabel: opreNum, skillit, elefante };
+  persistConfig();
+  toast("Calibração salva");
+});
+
+document.getElementById("btnResetarCiclo").addEventListener("click", ()=>{
+  if(!confirm("Resetar a contagem de voltas da OPRE? Use só se a detecção automática errou.")) return;
+  state.opreCiclo = { voltas: 0, ultimaOpre: null };
+  persistConfig();
+  toast("Contagem de voltas resetada");
+});
+
+document.getElementById("btnAddComponente").addEventListener("click", ()=>{
+  const nome = document.getElementById("inpNovoComponente").value.trim();
+  if(!nome){ toast("Informe o nome"); return; }
+  if(state.componentes.find(c=>c.nome.toLowerCase()===nome.toLowerCase())){ toast("Já existe"); return; }
+  state.componentes.push({nome, lados:[]});
+  document.getElementById("inpNovoComponente").value="";
+  persistConfig();
+  toast("Componente adicionado");
+});
+
+function renderListaComponentes(){
+  const el = document.getElementById("listaComponentes");
+  document.getElementById("cntComponentes").textContent = `(${state.componentes.length})`;
+  if(state.componentes.length===0){ el.innerHTML='<div class="empty-state">Nenhum componente</div>'; return; }
+  el.innerHTML = state.componentes.map(c=>`
+    <div class="list-item">
+      <span>${c.nome} <span style="color:var(--text-soft); font-size:11px;">(${c.lados.length} lado${c.lados.length!==1?'s':''})</span></span>
+      <button class="mini-del" data-c="${c.nome}">🗑️</button>
+    </div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.componentes = state.componentes.filter(c=>c.nome!==b.dataset.c);
+      persistConfig(); toast("Removido");
+    });
+  });
+
+  const sel = document.getElementById("selComponenteLado");
+  const prev = sel.value;
+  sel.innerHTML = state.componentes.map(c=>`<option value="${c.nome}">${c.nome}</option>`).join("");
+  if(prev) sel.value = prev;
+  renderListaLados();
+}
+
+document.getElementById("selComponenteLado").addEventListener("change", renderListaLados);
+
+document.getElementById("btnAddLado").addEventListener("click", ()=>{
+  const compNome = document.getElementById("selComponenteLado").value;
+  const lado = document.getElementById("inpNovoLado").value.trim();
+  if(!compNome){ toast("Cadastre um componente primeiro"); return; }
+  if(!lado){ toast("Informe o lado"); return; }
+  const comp = state.componentes.find(c=>c.nome===compNome);
+  if(comp.lados.includes(lado)){ toast("Lado já existe"); return; }
+  comp.lados.push(lado);
+  document.getElementById("inpNovoLado").value="";
+  persistConfig();
+  toast("Lado adicionado");
+});
+
+function renderListaLados(){
+  const compNome = document.getElementById("selComponenteLado").value;
+  const comp = state.componentes.find(c=>c.nome===compNome);
+  const el = document.getElementById("listaLados");
+  if(!comp || comp.lados.length===0){ el.innerHTML='<div class="empty-state">Nenhum lado cadastrado</div>'; return; }
+  el.innerHTML = comp.lados.map(l=>`
+    <div class="list-item"><span>${l}</span><button class="mini-del" data-l="${l}">🗑️</button></div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      comp.lados = comp.lados.filter(l=>l!==b.dataset.l);
+      persistConfig(); toast("Removido");
+    });
+  });
+}
+
+document.getElementById("btnAddDefeito").addEventListener("click", ()=>{
+  const nome = document.getElementById("inpNovoDefeito").value.trim();
+  if(!nome){ toast("Informe o nome"); return; }
+  if(state.defeitos.includes(nome)){ toast("Já existe"); return; }
+  state.defeitos.push(nome);
+  document.getElementById("inpNovoDefeito").value="";
+  persistConfig();
+  toast("Defeito adicionado");
+});
+
+function renderListaDefeitos(){
+  const el = document.getElementById("listaDefeitos");
+  document.getElementById("cntDefeitos").textContent = `(${state.defeitos.length})`;
+  if(state.defeitos.length===0){ el.innerHTML='<div class="empty-state">Nenhum defeito</div>'; return; }
+  el.innerHTML = state.defeitos.map(d=>`
+    <div class="list-item"><span>${d}</span><button class="mini-del" data-d="${d}">🗑️</button></div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.defeitos = state.defeitos.filter(d=>d!==b.dataset.d);
+      persistConfig(); toast("Removido");
+    });
+  });
+}
+
+document.getElementById("btnSalvarLimite").addEventListener("click", ()=>{
+  const v = parseInt(document.getElementById("inpLimiteAlerta").value);
+  if(!v || v<1){ toast("Valor inválido"); return; }
+  state.limiteAlerta = v;
+  persistConfig();
+  toast("Limite salvo");
+});
+
+/* =========================================================
+   PESQUISA POR OPRE
+   ========================================================= */
+document.getElementById("btnPesquisar").addEventListener("click", ()=>{
+  const opre = document.getElementById("inpPesquisaOpre").value.trim();
+  const el = document.getElementById("resultadoPesquisa");
+  if(!opre){ el.innerHTML=""; return; }
+  const registros = state.retrabalhos.filter(r=>String(r.opre)===opre);
+  if(registros.length===0){
+    el.innerHTML = `<div class="empty-state">Nenhum retrabalho encontrado para a OPRE ${opre}</div>`;
+    return;
+  }
+  el.innerHTML = registros.map(r=>`
+    <div class="card" style="background:var(--bg);">
+      <div class="list-item"><span>Skillit</span><b>${r.skillit}</b></div>
+      <div class="list-item"><span>Elefante</span><b>${r.elefante || "—"}${r.foraDoElefante ? ' <span style="color:var(--red);">⚠️ Fora do Elefante</span>' : ""}${r.elefanteReal ? ` (real: ${r.elefanteReal})` : ""}</b></div>
+      <div class="list-item"><span>Modelo</span><b>${r.modelo || "—"}</b></div>
+      <div class="list-item"><span>Placa</span><b>${r.placa || "—"}</b></div>
+      <div class="list-item"><span>Componente</span><b>${r.componente || "—"}</b></div>
+      <div class="list-item"><span>Lado</span><b>${r.lado || "—"}</b></div>
+      <div class="list-item"><span>Defeito</span><b>${r.defeito || "—"}</b></div>
+      <div class="list-item"><span>Data</span><b>${r.dataBR}</b></div>
+      <div class="list-item"><span>Hora</span><b>${r.hora}</b></div>
+      <div class="list-item"><span>Turno</span><b>${r.turno}</b></div>
+      <button class="btn btn-outline btn-sm" data-id="${r.id||''}" style="width:100%; margin-top:8px; color:var(--red); border-color:var(--red);" onclick="apagarRegistro(this.dataset.id); setTimeout(()=>document.getElementById('btnPesquisar').click(), 400);">🗑️ Apagar este registro</button>
+    </div>`).join("");
+});
+
+document.getElementById("btnAplicarFiltro").addEventListener("click", ()=>{
+  const inicio = document.getElementById("fltInicio").value;
+  const fim = document.getElementById("fltFim").value;
+  const turno = document.getElementById("fltTurno").value;
+  const skillit = document.getElementById("fltSkillit").value;
+
+  let list = [...state.retrabalhos];
+  if(inicio) list = list.filter(r=>r.data >= inicio);
+  if(fim) list = list.filter(r=>r.data <= fim);
+  if(turno) list = list.filter(r=>r.turno === turno);
+  if(skillit) list = list.filter(r=>r.skillit === skillit);
+
+  state.filtroAtivo = list;
+  const el = document.getElementById("resultadoFiltro");
+  if(list.length===0){ el.innerHTML='<div class="empty-state">Nenhum resultado</div>'; return; }
+  el.innerHTML = `<div style="font-size:12px; color:var(--text-soft); margin-bottom:6px;">${list.length} registro(s)</div>` +
+    list.slice(0,50).map(r=>`
+    <div class="list-item"><span>OPRE ${r.opre} — Skillit ${r.skillit}</span><span>${r.dataBR}</span></div>`).join("");
+});
+
+/* =========================================================
+   RENDER GERAL — dashboard, heatmap, relatórios, chips
+   ========================================================= */
+function renderAll(){
+  renderListaSkillits();
+  renderListaSkillitsReserva();
+  renderListaElefantes();
+  renderSelectsCalibracao();
+  renderPresenca();
+  renderSelMeuNome();
+  renderListaPessoasCadastro();
+  renderListaComponentes();
+  renderListaDefeitos();
+  renderChipsRegistrar();
+  renderFiltroSkillitOptions();
+  renderUltimosRegistros();
+  renderDashboard();
+  renderFoco();
+  renderHeatmap();
+  renderRelatorios();
+}
+
+function renderFiltroSkillitOptions(){
+  const sel = document.getElementById("fltSkillit");
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">Todas</option>' + state.skillits.map(s=>`<option value="${s.skillit}">Skillit ${s.skillit}</option>`).join("");
+  sel.value = prev;
+}
+
+function renderUltimosRegistros(){
+  const el = document.getElementById("ultimosRegistros");
+  const list = state.retrabalhos.slice(0,10);
+  document.getElementById("ultimosCnt").textContent = `(${state.retrabalhos.length} total)`;
+  if(list.length===0){ el.innerHTML='<div class="empty-state">Nenhum registro ainda</div>'; return; }
+  el.innerHTML = list.map(r=>`
+    <div class="list-item">
+      <span>OPRE ${r.opre} — <b>Skillit ${r.skillit}</b>${r.elefante ? " · Elefante "+r.elefante : ""}${r.foraDoElefante ? ' <span style="color:var(--red); font-weight:700;">⚠️ Fora do Elefante</span>' : ""}${r.modelo ? " · "+r.modelo : ""}${r.placa ? " · Placa "+r.placa : ""}${(r.componente && r.lado) ? " · "+r.componente+"/"+r.lado : ""}</span>
+      <span style="display:flex; align-items:center; gap:8px;">
+        <span style="font-size:11px; color:var(--text-soft);">${r.hora}</span>
+        <button class="mini-del" data-id="${r.id||''}" title="Apagar registro">🗑️</button>
+      </span>
+    </div>`).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>apagarRegistro(b.dataset.id));
+  });
+}
+
+function contarPor(campo, lista){
+  const map = {};
+  lista.forEach(r=>{
+    const valor = r[campo];
+    if(valor === undefined || valor === null || valor === "") return;
+    String(valor).split(",").map(v=>v.trim()).filter(Boolean).forEach(v=>{
+      map[v] = (map[v]||0)+1;
+    });
+  });
+  return map;
+}
+
+let dashboardPeriodoSelecionado = "diario";
+document.querySelectorAll("#chipPeriodoDashboard .chip").forEach(chip=>{
+  chip.addEventListener("click", ()=>{
+    dashboardPeriodoSelecionado = chip.dataset.periodo;
+    document.querySelectorAll("#chipPeriodoDashboard .chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+    document.getElementById("dashPeriodoCustomRow").style.display = dashboardPeriodoSelecionado === "personalizado" ? "flex" : "none";
+    if(dashboardPeriodoSelecionado !== "personalizado") renderDashboard();
+  });
+});
+document.getElementById("dashInicioCustom").addEventListener("change", ()=>{ if(dashboardPeriodoSelecionado==="personalizado") renderDashboard(); });
+document.getElementById("dashFimCustom").addEventListener("change", ()=>{ if(dashboardPeriodoSelecionado==="personalizado") renderDashboard(); });
+
+function intervaloDashboardAtual(){
+  if(dashboardPeriodoSelecionado === "personalizado"){
+    const hoje = nowParts().dataISO;
+    let inicioISO = document.getElementById("dashInicioCustom").value || hoje;
+    let fimISO = document.getElementById("dashFimCustom").value || hoje;
+    if(inicioISO > fimISO){ [inicioISO, fimISO] = [fimISO, inicioISO]; } // corrige se invertido
+    const dias = Math.max(1, Math.round((new Date(fimISO) - new Date(inicioISO)) / 86400000) + 1);
+    return { inicioISO, fimISO, dias, label: `Personalizado (${inicioISO} a ${fimISO})` };
+  }
+  return calcularIntervaloPeriodo(dashboardPeriodoSelecionado);
+}
+
+function renderDashboard(){
+  const hoje = nowParts().dataISO;
+  const seteDiasAtras = dataLocalISO(new Date(Date.now() - 7*86400000));
+  const doHoje = state.retrabalhos.filter(r=>r.data===hoje);
+  const daSemana = state.retrabalhos.filter(r=>r.data >= seteDiasAtras);
+
+  const { inicioISO, fimISO, dias } = intervaloDashboardAtual();
+  const filtrados = state.retrabalhos.filter(r=>r.data >= inicioISO && r.data <= fimISO);
+
+  const labelPeriodo = dashboardPeriodoSelecionado === "personalizado"
+    ? "Total no período"
+    : { diario:"Total hoje", semanal:"Total na semana", mensal:"Total no mês" }[dashboardPeriodoSelecionado];
+  document.getElementById("kpiPeriodoLabel").textContent = labelPeriodo;
+  document.getElementById("kpiHoje").textContent = filtrados.length;
+  document.getElementById("kpiSemana").textContent = (filtrados.length / dias).toFixed(1);
+
+  const porSkillit = contarPor("skillit", filtrados);
+  const skillitCritica = Object.entries(porSkillit).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById("kpiSkillitCritica").textContent = skillitCritica ? `Skillit ${skillitCritica[0]} (${skillitCritica[1]})` : "—";
+
+  const porElefante = contarPor("elefante", filtrados);
+  const elefanteCritico = Object.entries(porElefante).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById("kpiElefanteCritico").textContent = elefanteCritico ? `Elefante ${elefanteCritico[0]} (${elefanteCritico[1]})` : "—";
+
+  const porComp = contarPor("componente", filtrados);
+  const compCritico = Object.entries(porComp).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById("kpiComponenteCritico").textContent = compCritico ? `${compCritico[0]} (${compCritico[1]})` : "—";
+
+  const porLado = contarPor("lado", filtrados);
+  const ladoCritico = Object.entries(porLado).sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById("kpiLadoCritico").textContent = ladoCritico ? `${ladoCritico[0]} (${ladoCritico[1]})` : "—";
+
+  const ultima = state.retrabalhos[0];
+  document.getElementById("kpiUltima").textContent = ultima ? `${ultima.hora} — Sk.${ultima.skillit}` : "—";
+
+  renderAnaliseAutomatica(doHoje, daSemana, contarPor("skillit", state.retrabalhos));
+
+  drawBarChart("chartSkillit", porSkillit, abrirDetalheDashboardSkillit);
+  drawBarChart("chartElefante", porElefante);
+  drawBarChart("chartComponente", porComp);
+  drawBarChart("chartLado", porLado);
+  drawBarChart("chartDefeito", contarPor("defeito", filtrados));
+  drawBarChart("chartTurno", contarPor("turno", filtrados));
+
+  // ocorrências por dia (últimos 14 — sempre mostra a tendência recente, independente do período escolhido)
+  const porDia = {};
+  for(let i=13;i>=0;i--){
+    const d = dataLocalISO(new Date(Date.now() - i*86400000));
+    porDia[d.slice(5)] = 0;
+  }
+  state.retrabalhos.forEach(r=>{
+    const key = r.data ? r.data.slice(5) : null;
+    if(key && key in porDia) porDia[key]++;
+  });
+  drawBarChart("chartDia", porDia);
+
+  renderTop10("top10Skillit", porSkillit, "Skillit ");
+  renderTop10("top10Elefante", porElefante, "Elefante ");
+  renderTop10("top10Defeito", contarPor("defeito", filtrados), "");
+  renderTop10("top10Componente", porComp, "");
+
+  const porModelo = contarPor("modelo", filtrados);
+  drawBarChart("chartModelo", porModelo);
+  renderTabelaModelo(porModelo, filtrados.length);
+}
+
+function renderTabelaModelo(porModelo, totalGeral){
+  const el = document.getElementById("tabelaModelo");
+  if(!el) return;
+  const totalComModelo = Object.values(porModelo).reduce((s,v)=>s+v, 0);
+  if(totalComModelo === 0){
+    el.innerHTML = '<div class="empty-state">Nenhum retrabalho com Modelo informado no período</div>';
+    return;
+  }
+  const linhas = ["Polo","Tera"].map(modelo=>{
+    const qtd = porModelo[modelo] || 0;
+    const pctDoModelo = totalComModelo ? ((qtd/totalComModelo)*100).toFixed(1) : "0.0";
+    const pctDoGeral = totalGeral ? ((qtd/totalGeral)*100).toFixed(1) : "0.0";
+    return `<tr><td>${modelo}</td><td>${qtd}</td><td>${pctDoModelo}%</td><td>${pctDoGeral}%</td></tr>`;
+  }).join("");
+  const semModelo = totalGeral - totalComModelo;
+  el.innerHTML = `
+    <table>
+      <thead><tr style="background:var(--vw-blue);">
+        <th style="color:#fff;">Modelo</th><th style="color:#fff;">Qtde</th><th style="color:#fff;">% Polo/Tera</th><th style="color:#fff;">% do Total</th>
+      </tr></thead>
+      <tbody>${linhas}</tbody>
+    </table>
+    ${semModelo > 0 ? `<p style="font-size:11px; color:var(--text-soft); margin-top:8px;">+ ${semModelo} retrabalho(s) sem Modelo informado no período (${((semModelo/totalGeral)*100).toFixed(1)}% do total)</p>` : ""}
+  `;
+}
+
+/* =========================================================
+   ABA FOCO — Skillit + Tanque de Combustível + Escapamento
+   ========================================================= */
+let focoPeriodoSelecionado = "diario";
+document.querySelectorAll("#chipPeriodoFoco .chip").forEach(chip=>{
+  chip.addEventListener("click", ()=>{
+    focoPeriodoSelecionado = chip.dataset.periodo;
+    document.querySelectorAll("#chipPeriodoFoco .chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+    document.getElementById("focoPeriodoCustomRow").style.display = focoPeriodoSelecionado === "personalizado" ? "flex" : "none";
+    if(focoPeriodoSelecionado !== "personalizado") renderFoco();
+  });
+});
+document.getElementById("focoInicioCustom").addEventListener("change", ()=>{ if(focoPeriodoSelecionado==="personalizado") renderFoco(); });
+document.getElementById("focoFimCustom").addEventListener("change", ()=>{ if(focoPeriodoSelecionado==="personalizado") renderFoco(); });
+
+function intervaloFocoAtual(){
+  if(focoPeriodoSelecionado === "personalizado"){
+    const hoje = nowParts().dataISO;
+    let inicioISO = document.getElementById("focoInicioCustom").value || hoje;
+    let fimISO = document.getElementById("focoFimCustom").value || hoje;
+    if(inicioISO > fimISO){ [inicioISO, fimISO] = [fimISO, inicioISO]; }
+    const dias = Math.max(1, Math.round((new Date(fimISO) - new Date(inicioISO)) / 86400000) + 1);
+    return { inicioISO, fimISO, dias, label: `Personalizado (${inicioISO} a ${fimISO})` };
+  }
+  return calcularIntervaloPeriodo(focoPeriodoSelecionado);
+}
+
+const COMPONENTES_FORA_DO_FOCO = ["Eixo Traseiro","Coxim","Quadro Auxiliar"];
+
+function dadosFoco(){
+  const { inicioISO, fimISO } = intervaloFocoAtual();
+  const filtrados = state.retrabalhos
+    .filter(r => r.data >= inicioISO && r.data <= fimISO)
+    .filter(r => !COMPONENTES_FORA_DO_FOCO.includes(r.componente));
+  const doTanque = filtrados.filter(r => r.componente === "Tanque de Combustível");
+  const doEscape = filtrados.filter(r => r.componente === "Escapamento");
+  return {
+    filtrados, doTanque, doEscape,
+    porSkillit: contarPor("skillit", filtrados),
+    porSkillitLado: contarPor("lado", filtrados),
+    porTanquePos: contarPor("lado", doTanque),
+    porEscapePos: contarPor("lado", doEscape)
+  };
+}
+
+function renderFoco(){
+  const el = document.getElementById("view-foco");
+  if(!el) return;
+  const { filtrados, doTanque, doEscape, porSkillit, porSkillitLado, porTanquePos, porEscapePos } = dadosFoco();
+
+  document.getElementById("kpiFocoSkillit").textContent = filtrados.length;
+  document.getElementById("kpiFocoTanque").textContent = doTanque.length;
+  document.getElementById("kpiFocoEscape").textContent = doEscape.length;
+
+  drawBarChart("chartFocoSkillit", porSkillit, abrirDetalheFocoSkillit);
+  drawBarChart("chartFocoSkillitLado", porSkillitLado);
+  drawBarChart("chartFocoTanque", porTanquePos);
+  drawBarChart("chartFocoEscape", porEscapePos);
+
+  renderRankingFocoSkillit(porSkillit);
+  renderRankingFocoLadoGeral(porSkillitLado);
+  renderRankingFocoPosicao("top10FocoTanque", "Tanque de Combustível", porTanquePos);
+  renderRankingFocoPosicao("top10FocoEscape", "Escapamento", porEscapePos);
+}
+
+function renderRankingFocoSkillit(map){
+  const el = document.getElementById("top10FocoSkillit");
+  const entries = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,15);
+  if(entries.length===0){ el.innerHTML = '<div class="empty-state">Sem dados no período</div>'; return; }
+  const total = entries.reduce((acc,[,v])=>acc+v, 0) || 1;
+  el.innerHTML = `
+    <table>
+      <thead><tr style="background:var(--vw-blue);">
+        <th style="color:#fff;">Skillit</th><th style="color:#fff;">Qtde</th><th style="color:#fff;">%</th>
+      </tr></thead>
+      <tbody>
+        ${entries.map(([sk,v])=>`<tr data-sk="${sk}" style="cursor:pointer;"><td>Skillit ${sk}</td><td>${v}</td><td>${((v/total)*100).toFixed(1)}%</td></tr>`).join("")}
+      </tbody>
+    </table>`;
+  el.querySelectorAll("tr[data-sk]").forEach(tr=>{
+    tr.addEventListener("click", ()=>abrirDetalheFocoSkillit(tr.dataset.sk));
+  });
+}
+
+function abrirDetalheFocoSkillit(skillit){
+  const { filtrados } = dadosFoco();
+  const { label } = intervaloFocoAtual();
+  const registros = filtrados.filter(r => r.skillit === skillit);
+  abrirDetalheSkillitComRegistros(skillit, registros, label);
+}
+
+// Usado pelos gráficos de barra clicáveis fora da aba Foco (ex: Dashboard),
+// que não aplicam a exclusão de componentes nem o período da aba Foco.
+function abrirDetalheDashboardSkillit(skillit){
+  const { inicioISO, fimISO, label } = intervaloDashboardAtual();
+  const registros = state.retrabalhos.filter(r => r.data >= inicioISO && r.data <= fimISO && r.skillit === skillit);
+  abrirDetalheSkillitComRegistros(skillit, registros, label);
+}
+
+function calcularPosicaoPorSkillit(registrosSkillit){
+  const tanqueCadastro = state.componentes.find(c => c.nome === "Tanque de Combustível");
+  const posicoesPadrao = tanqueCadastro ? tanqueCadastro.lados : [];
+  const porPosicao = posicoesPadrao
+    .map(pos => [pos, registrosSkillit.filter(r => registroTemLado(r, pos)).length])
+    .sort((a,b) => b[1]-a[1]);
+  const totalOcorrencias = porPosicao.reduce((soma,[,v]) => soma+v, 0) || 1;
+  return { porPosicao, totalOcorrencias };
+}
+
+let ultimoDetalheSkillit = null; // guarda o contexto do modal aberto, usado pelo botão de WhatsApp
+
+function abrirDetalheSkillitComRegistros(skillit, registros, label){
+
+  document.getElementById("modalSkillitTitle").textContent = `Skillit ${skillit} — ${label}`;
+  const body = document.getElementById("modalSkillitBody");
+
+  if(registros.length === 0){
+    ultimoDetalheSkillit = null;
+    body.innerHTML = '<div class="empty-state">Nenhum retrabalho registrado nessa Skillit no período selecionado</div>';
+  }else{
+    const porComp = contarPor("componente", registros);
+    const porDefeito = contarPor("defeito", registros);
+    const { porPosicao: porPosicaoReal, totalOcorrencias: totalOcorrenciasPosicao } = calcularPosicaoPorSkillit(registros);
+
+    ultimoDetalheSkillit = { skillit, label, total: registros.length, porPosicaoReal, totalOcorrenciasPosicao };
+
+    const componentesHtml = Object.entries(porComp)
+      .map(([nome,v])=>`<li><span>${nome}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>';
+
+    const tabelaPosicaoHtml = porPosicaoReal.length
+      ? `<table style="margin-bottom:4px;">
+          <thead><tr style="background:var(--vw-blue);">
+            <th style="color:#fff;">Posição</th><th style="color:#fff;">Qtde</th><th style="color:#fff;">% das Ocorrências</th>
+          </tr></thead>
+          <tbody>
+            ${porPosicaoReal.map(([pos,v])=>`<tr><td>Posição ${pos}</td><td>${v}</td><td>${((v/totalOcorrenciasPosicao)*100).toFixed(1)}%</td></tr>`).join("")}
+          </tbody>
+        </table>`
+      : '<div class="empty-state">Sem dados</div>';
+
+    body.innerHTML = `
+      <div class="list-item"><span>Total no período</span><b>${registros.length}</b></div>
+      <h3 style="margin-top:12px; font-size:13px;">Ranking por Posição — Skillit ${skillit}</h3>
+      ${tabelaPosicaoHtml}
+      <h3 style="margin-top:12px; font-size:13px;">Componentes afetados</h3>
+      <ul class="top-list">${componentesHtml}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Tipos de defeito</h3>
+      <ul class="top-list">${Object.entries(porDefeito).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Retrabalhos registrados</h3>
+      ${registros.map(r=>`
+        <div class="card" style="background:var(--bg); margin-bottom:8px; padding:10px;">
+          <div class="list-item"><span>OPRE</span><b>${r.opre}</b></div>
+          <div class="list-item"><span>Componente</span><b>${r.componente || "—"}</b></div>
+          <div class="list-item"><span>Lado</span><b>${r.lado || "—"}</b></div>
+          <div class="list-item"><span>Defeito</span><b>${r.defeito || "—"}</b></div>
+          ${r.obs ? `<div class="list-item"><span>Obs.</span><b>${r.obs}</b></div>` : ""}
+          <div class="list-item"><span>Data/Hora</span><b>${r.dataBR} ${r.hora}</b></div>
+          <div class="list-item"><span>Turno</span><b>${r.turno}</b></div>
+        </div>`).join("")}
+    `;
+  }
+  document.getElementById("modalSkillit").classList.add("open");
+}
+
+function renderRankingFocoLadoGeral(map){
+  const el = document.getElementById("top10FocoSkillitLado");
+  const entries = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,15);
+  if(entries.length===0){ el.innerHTML = '<li style="color:var(--text-soft);">Sem dados no período</li>'; return; }
+  const total = entries.reduce((soma,[,v])=>soma+v, 0) || 1;
+  el.innerHTML = entries.map(([pos,v])=>`
+    <li style="cursor:pointer;" data-pos="${pos}"><span>Posição ${pos}</span><span>${v} (${((v/total)*100).toFixed(1)}%) ▸</span></li>`).join("");
+  el.querySelectorAll("li[data-pos]").forEach(li=>{
+    li.addEventListener("click", ()=>abrirDetalheFocoLadoGeral(li.dataset.pos));
+  });
+}
+
+function abrirDetalheFocoLadoGeral(posicao){
+  const { filtrados } = dadosFoco();
+  const { label } = intervaloFocoAtual();
+  const registros = filtrados.filter(r => registroTemLado(r, posicao));
+
+  document.getElementById("modalSkillitTitle").textContent = `Posição ${posicao} — Todos os Skillits — ${label}`;
+  const body = document.getElementById("modalSkillitBody");
+
+  if(registros.length === 0){
+    body.innerHTML = '<div class="empty-state">Nenhum retrabalho registrado nessa posição no período selecionado</div>';
+  }else{
+    const porSkillitAqui = contarPor("skillit", registros);
+    const porComp = contarPor("componente", registros);
+    const porDefeito = contarPor("defeito", registros);
+    body.innerHTML = `
+      <div class="list-item"><span>Total no período</span><b>${registros.length}</b></div>
+      <h3 style="margin-top:12px; font-size:13px;">Skillits afetadas</h3>
+      <ul class="top-list">${Object.entries(porSkillitAqui).map(([k,v])=>`<li><span>Skillit ${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Componentes afetados</h3>
+      <ul class="top-list">${Object.entries(porComp).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Tipos de defeito</h3>
+      <ul class="top-list">${Object.entries(porDefeito).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Retrabalhos registrados</h3>
+      ${registros.map(r=>`
+        <div class="card" style="background:var(--bg); margin-bottom:8px; padding:10px;">
+          <div class="list-item"><span>OPRE</span><b>${r.opre}</b></div>
+          <div class="list-item"><span>Skillit</span><b>${r.skillit || "—"}</b></div>
+          <div class="list-item"><span>Componente</span><b>${r.componente || "—"}</b></div>
+          <div class="list-item"><span>Lado(s)</span><b>${r.lado || "—"}</b></div>
+          <div class="list-item"><span>Defeito</span><b>${r.defeito || "—"}</b></div>
+          ${r.obs ? `<div class="list-item"><span>Obs.</span><b>${r.obs}</b></div>` : ""}
+          <div class="list-item"><span>Data/Hora</span><b>${r.dataBR} ${r.hora}</b></div>
+          <div class="list-item"><span>Turno</span><b>${r.turno}</b></div>
+        </div>`).join("")}
+    `;
+  }
+  document.getElementById("modalSkillit").classList.add("open");
+}
+
+function registroTemLado(r, valor){
+  return String(r.lado || "").split(",").map(s=>s.trim()).includes(valor);
+}
+
+function renderRankingFocoPosicao(elId, componente, map){
+  const el = document.getElementById(elId);
+  const entries = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,15);
+  if(entries.length===0){ el.innerHTML = '<li style="color:var(--text-soft);">Sem dados no período</li>'; return; }
+  const total = entries.reduce((soma,[,v])=>soma+v, 0) || 1;
+  el.innerHTML = entries.map(([pos,v])=>`
+    <li style="cursor:pointer;" data-pos="${pos}"><span>Posição ${pos}</span><span>${v} (${((v/total)*100).toFixed(1)}%) ▸</span></li>`).join("");
+  el.querySelectorAll("li[data-pos]").forEach(li=>{
+    li.addEventListener("click", ()=>abrirDetalheFocoPosicao(componente, li.dataset.pos));
+  });
+}
+
+function abrirDetalheFocoPosicao(componente, posicao){
+  const { filtrados } = dadosFoco();
+  const { label } = intervaloFocoAtual();
+  const registros = filtrados.filter(r => r.componente === componente && registroTemLado(r, posicao));
+
+  document.getElementById("modalSkillitTitle").textContent = `${componente} — Posição ${posicao} — ${label}`;
+  const body = document.getElementById("modalSkillitBody");
+
+  if(registros.length === 0){
+    body.innerHTML = '<div class="empty-state">Nenhum retrabalho registrado nessa posição no período selecionado</div>';
+  }else{
+    const porDefeito = contarPor("defeito", registros);
+    body.innerHTML = `
+      <div class="list-item"><span>Total no período</span><b>${registros.length}</b></div>
+      <h3 style="margin-top:12px; font-size:13px;">Tipos de defeito</h3>
+      <ul class="top-list">${Object.entries(porDefeito).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+      <h3 style="margin-top:12px; font-size:13px;">Retrabalhos registrados</h3>
+      ${registros.map(r=>`
+        <div class="card" style="background:var(--bg); margin-bottom:8px; padding:10px;">
+          <div class="list-item"><span>OPRE</span><b>${r.opre}</b></div>
+          <div class="list-item"><span>Skillit</span><b>${r.skillit || "—"}</b></div>
+          <div class="list-item"><span>Lado(s)</span><b>${r.lado || "—"}</b></div>
+          <div class="list-item"><span>Defeito</span><b>${r.defeito || "—"}</b></div>
+          ${r.obs ? `<div class="list-item"><span>Obs.</span><b>${r.obs}</b></div>` : ""}
+          <div class="list-item"><span>Data/Hora</span><b>${r.dataBR} ${r.hora}</b></div>
+          <div class="list-item"><span>Turno</span><b>${r.turno}</b></div>
+        </div>`).join("")}
+    `;
+  }
+  document.getElementById("modalSkillit").classList.add("open");
+}
+
+function gerarImagemFoco(){
+  const canvas = document.getElementById("canvasFoco");
+  const dpr = window.devicePixelRatio || 1;
+  const W = 720, H = 1174;
+  canvas.width = W*dpr; canvas.height = H*dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = "#f2f4f8";
+  ctx.fillRect(0,0,W,H);
+
+  const { label } = intervaloFocoAtual();
+  const n = nowParts();
+  desenharCabecalhoPdf(ctx, W, `Dashboard Foco — ${label}`, `Skillits · Tanque de Combustível · Escapamento — ${n.dataBR} ${n.hora}`);
+
+  const { filtrados, doTanque, doEscape, porSkillit, porSkillitLado, porTanquePos, porEscapePos } = dadosFoco();
+
+  let y = 150;
+  desenharKpiCard(ctx, 30, y, 210, 90, "TOTAL SKILLITS", filtrados.length, "#0040c1", 30);
+  desenharKpiCard(ctx, 255, y, 210, 90, "TANQUE COMBUSTÍVEL", doTanque.length, "#ff6d00", 30);
+  desenharKpiCard(ctx, 480, y, 210, 90, "ESCAPAMENTO", doEscape.length, "#d50000", 30);
+  y += 118;
+
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = "bold 15px Segoe UI, sans-serif";
+  ctx.fillText("Retrabalhos por Skillit", 30, y);
+  y += 14;
+  desenharBarrasPdf(ctx, 30, y, W-60, 170, porSkillit, "#0040c1");
+  y += 194;
+
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = "bold 15px Segoe UI, sans-serif";
+  ctx.fillText("Skillit — Retrabalhos por Posição (Lado)", 30, y);
+  y += 14;
+  desenharBarrasPdf(ctx, 30, y, W-60, 170, porSkillitLado, "#0040c1");
+  y += 194;
+
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = "bold 15px Segoe UI, sans-serif";
+  ctx.fillText("Tanque de Combustível por Posição", 30, y);
+  y += 14;
+  desenharBarrasPdf(ctx, 30, y, W-60, 170, porTanquePos, "#ff6d00");
+  y += 194;
+
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = "bold 15px Segoe UI, sans-serif";
+  ctx.fillText("Escapamento por Posição", 30, y);
+  y += 14;
+  desenharBarrasPdf(ctx, 30, y, W-60, 170, porEscapePos, "#d50000");
+
+  ctx.fillStyle = "#94a0bd";
+  ctx.font = "11px Segoe UI, sans-serif";
+  ctx.fillText(`Gerado em ${n.dataBR} às ${n.hora}`, 30, H-20);
+
+  return canvas;
+}
+
+document.getElementById("btnEnviarFocoWhats").addEventListener("click", ()=>{
+  gerarImagemFoco();
+  document.getElementById("modalFocoImagem").classList.add("open");
+});
+
+document.getElementById("btnBaixarFoco").addEventListener("click", ()=>{
+  baixarCanvas(document.getElementById("canvasFoco"));
+});
+
+document.getElementById("btnCompartilharFoco").addEventListener("click", ()=>{
+  const canvas = document.getElementById("canvasFoco");
+  canvas.toBlob(async (blob)=>{
+    if(!blob){ toast("Erro ao gerar imagem"); return; }
+    const file = new File([blob], `skillit_foco_${nowParts().dataISO}.png`, {type:"image/png"});
+    let compartilhou = false;
+    if(navigator.share){
+      try{
+        if(!navigator.canShare || navigator.canShare({files:[file]})){
+          await navigator.share({files:[file], title:"VW Skillit Tracker — Dashboard Foco"});
+          compartilhou = true;
+        }
+      }catch(err){
+        if(err.name === "AbortError"){ compartilhou = true; }
+      }
+    }
+    if(!compartilhou){
+      baixarCanvas(canvas);
+      toast("Imagem baixada — anexe manualmente no WhatsApp");
+      window.open("https://wa.me/", "_blank");
+    }
+  }, "image/png");
+});
+
+function renderAnaliseAutomatica(doHoje, daSemana, porSkillit){
+  const el = document.getElementById("analiseAuto");
+  if(state.retrabalhos.length === 0){
+    el.innerHTML = "Ainda não há dados suficientes para gerar análise.";
+    return;
+  }
+  const criticas = Object.entries(porSkillit).filter(([sk,c])=>c>=state.limiteAlerta);
+  const tendencia = doHoje.length > (daSemana.length/7) ? "acima da média diária da semana" : "dentro ou abaixo da média diária da semana";
+  let html = `Hoje foram registrados <b>${doHoje.length}</b> retrabalhos, ${tendencia}. `;
+  if(criticas.length){
+    html += `<br>⚠️ Skillits que atingiram o limite de alerta (${state.limiteAlerta}+): ` + criticas.map(c=>`Skillit ${c[0]} (${c[1]})`).join(", ") + ".";
+  }else{
+    html += `<br>Nenhuma Skillit atingiu o limite de alerta configurado (${state.limiteAlerta}).`;
+  }
+  el.innerHTML = html;
+}
+
+function renderTop10(elId, map, prefix){
+  const el = document.getElementById(elId);
+  const entries = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  if(entries.length===0){ el.innerHTML='<li style="color:var(--text-soft);">Sem dados</li>'; return; }
+  el.innerHTML = entries.map(([k,v])=>`<li><span>${prefix}${k}</span><span>${v}</span></li>`).join("");
+}
+
+/* Gráfico de barras simples via canvas — sem bibliotecas externas */
+function drawBarChart(canvasId, dataMap, onBarClick){
+  const canvas = document.getElementById(canvasId);
+  if(!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = 180;
+  canvas.width = w*dpr; canvas.height = h*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+
+  const entries = Object.entries(dataMap);
+  if(entries.length===0){
+    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-soft');
+    ctx.font = "12px Segoe UI";
+    ctx.fillText("Sem dados", 10, h/2);
+    canvas.style.cursor = "default";
+    canvas.onclick = null;
+    return;
+  }
+  const max = Math.max(...entries.map(e=>e[1]), 1);
+  const padding = 26;
+  const barGap = 6;
+  const barW = Math.max((w - padding*2) / entries.length - barGap, 6);
+  const colors = ["#0040c1","#00c853","#ffd600","#ff6d00","#d50000","#001e50"];
+  const barras = []; // geometria de cada barra, usada pra detectar o clique
+
+  entries.forEach(([label,val], i)=>{
+    const x = padding + i*(barW+barGap);
+    const barH = (val/max) * (h - 40);
+    const y = h - 24 - barH;
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x,y,barW,barH,3) : ctx.rect(x,y,barW,barH);
+    ctx.fill();
+    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text');
+    ctx.font = "10px Segoe UI";
+    ctx.textAlign = "center";
+    ctx.fillText(val, x+barW/2, y-4);
+    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-soft');
+    const lbl = String(label).length>7 ? String(label).slice(0,6)+"…" : label;
+    ctx.fillText(lbl, x+barW/2, h-8);
+    barras.push({ x, largura: barW, label });
+  });
+
+  if(onBarClick){
+    canvas.style.cursor = "pointer";
+    const larguraColuna = barW + barGap;
+    const handler = (evt)=>{
+      const rect = canvas.getBoundingClientRect();
+      const escala = w / rect.width;
+      const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+      const clickX = (clientX - rect.left) * escala;
+      // usa a coluna inteira (barra + metade do espaço de cada lado) como área de toque,
+      // bem mais fácil de acertar no celular do que só a barrinha estreita
+      let indice = Math.floor((clickX - (padding - barGap/2)) / larguraColuna);
+      indice = Math.max(0, Math.min(indice, barras.length - 1));
+      const barra = barras[indice];
+      if(barra) onBarClick(barra.label);
+    };
+    canvas.onclick = handler;
+  }else{
+    canvas.style.cursor = "default";
+    canvas.onclick = null;
+  }
+}
+
+/* =========================================================
+   HEAT MAP
+   ========================================================= */
+document.getElementById("chipHeatSkillit").addEventListener("click", ()=>{
+  state.heatmapModo = "skillit";
+  document.getElementById("chipHeatSkillit").classList.add("active");
+  document.getElementById("chipHeatElefante").classList.remove("active");
+  document.getElementById("heatmapTitulo").textContent = "🗺️ Mapa de Calor das Skillits";
+  renderHeatmap();
+});
+document.getElementById("chipHeatElefante").addEventListener("click", ()=>{
+  state.heatmapModo = "elefante";
+  document.getElementById("chipHeatElefante").classList.add("active");
+  document.getElementById("chipHeatSkillit").classList.remove("active");
+  document.getElementById("heatmapTitulo").textContent = "🗺️ Mapa de Calor dos Elefantes";
+  renderHeatmap();
+});
+
+function renderHeatmap(){
+  const el = document.getElementById("heatmapGrid");
+  const modo = state.heatmapModo;
+  const sequencia = modo === "elefante" ? state.elefantes : state.skillits;
+  const campo = modo === "elefante" ? "elefante" : "skillit";
+  const porItem = contarPor(campo, state.retrabalhos);
+
+  if(sequencia.length===0){ el.innerHTML=`<div class="empty-state">Cadastre a sequência de ${modo==='elefante'?'Elefantes':'Skillits'} primeiro</div>`; return; }
+
+  el.innerHTML = sequencia.map(s=>{
+    const valor = s[campo];
+    const count = porItem[valor] || 0;
+    let cls = "heat-green";
+    if(count >= state.limiteAlerta) cls = "heat-red";
+    else if(count >= Math.ceil(state.limiteAlerta*0.6)) cls = "heat-orange";
+    else if(count > 0) cls = "heat-yellow";
+    return `<div class="heat-cell ${cls}" data-valor="${valor}">
+      <div>${valor}</div><div class="n">${count}</div>
+    </div>`;
+  }).join("");
+
+  el.querySelectorAll(".heat-cell").forEach(cell=>{
+    cell.addEventListener("click", ()=>abrirDetalheItem(cell.dataset.valor, campo));
+  });
+}
+
+function abrirDetalheItem(valor, campo){
+  const registros = state.retrabalhos.filter(r=>r[campo]===valor);
+  const rotulo = campo === "elefante" ? "Elefante" : "Skillit";
+  document.getElementById("modalSkillitTitle").textContent = `${rotulo} ${valor}`;
+  const porComp = contarPor("componente", registros);
+  const porLado = contarPor("lado", registros);
+  const porDefeito = contarPor("defeito", registros);
+  const ladoTop = Object.entries(porLado).sort((a,b)=>b[1]-a[1])[0];
+  const ultima = registros[0];
+
+  const body = document.getElementById("modalSkillitBody");
+  body.innerHTML = `
+    <div class="list-item"><span>Total de retrabalhos</span><b>${registros.length}</b></div>
+    <div class="list-item"><span>Lado mais afetado</span><b>${ladoTop ? ladoTop[0] : "—"}</b></div>
+    <div class="list-item"><span>Última ocorrência</span><b>${ultima ? ultima.dataBR+" "+ultima.hora : "—"}</b></div>
+    <h3 style="margin-top:12px; font-size:13px;">Componentes afetados</h3>
+    <ul class="top-list">${Object.entries(porComp).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+    <h3 style="margin-top:12px; font-size:13px;">Tipos de defeito</h3>
+    <ul class="top-list">${Object.entries(porDefeito).map(([k,v])=>`<li><span>${k}</span><span>${v}</span></li>`).join("") || '<li>Sem dados</li>'}</ul>
+    <h3 style="margin-top:12px; font-size:13px;">Histórico recente</h3>
+    <div>${registros.slice(0,8).map(r=>`<div class="list-item"><span>OPRE ${r.opre} — ${(r.componente && r.lado) ? r.componente+"/"+r.lado : (r.foraDoElefante ? "⚠️ Fora do Elefante" : "—")}</span><span style="font-size:11px;">${r.dataBR}</span></div>`).join("") || '<div class="empty-state">Sem histórico</div>'}</div>
+  `;
+  document.getElementById("modalSkillit").classList.add("open");
+}
+
+/* =========================================================
+   RELATÓRIOS — CSV / Impressão
+   ========================================================= */
+function renderRelatorios(){
+  const el = document.querySelector("#tabelaTodos tbody");
+  document.getElementById("cntTodos").textContent = `(${state.retrabalhos.length})`;
+  el.innerHTML = state.retrabalhos.map(r=>`
+    <tr><td>${r.opre}</td><td>${r.skillit}</td><td>${r.elefante || "—"}</td><td>${r.foraDoElefante ? "⚠️ Sim" + (r.elefanteReal ? " ("+r.elefanteReal+")" : "") : "Não"}</td><td>${r.modelo || "—"}</td><td>${r.placa || "—"}</td><td>${r.componente || "—"}</td><td>${r.lado || "—"}</td><td>${r.defeito || "—"}</td><td>${r.dataBR}</td><td>${r.turno}</td><td><button class="mini-del" data-id="${r.id||''}" title="Apagar registro">🗑️</button></td></tr>
+  `).join("");
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>apagarRegistro(b.dataset.id));
+  });
+}
+
+document.getElementById("btnExportCsv").addEventListener("click", ()=>{
+  const list = state.filtroAtivo || state.retrabalhos;
+  if(list.length===0){ toast("Nada para exportar"); return; }
+  const header = ["OPRE","Skillit","Elefante","Fora do Elefante","Elefante Real","Modelo","Placa","Componente","Lado","Defeito","Observações","Data","Hora","Turno"];
+  const rows = list.map(r=>[r.opre,r.skillit,r.elefante||"",r.foraDoElefante ? "Sim" : "Não",r.elefanteReal||"",r.modelo||"",r.placa||"",r.componente||"",r.lado||"",r.defeito||"",(r.obs||"").replace(/,/g," "),r.dataBR,r.hora,r.turno]);
+  const csv = [header.join(";"), ...rows.map(r=>r.join(";"))].join("\n");
+  const blob = new Blob(["\uFEFF"+csv], {type:"text/csv;charset=utf-8;"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `retrabalhos_${nowParts().dataISO}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast("CSV exportado");
+});
+
+document.getElementById("btnImprimir").addEventListener("click", ()=>{ window.print(); });
+
+/* =========================================================
+   BACKUP / RESTAURAÇÃO DA CONFIGURAÇÃO
+   ========================================================= */
+document.getElementById("btnBackupJson").addEventListener("click", ()=>{
+  const backup = {
+    tipo: "skillit_tracker_backup",
+    versao: 1,
+    dataExportacao: new Date().toISOString(),
+    skillits: state.skillits,
+    skillitsReserva: state.skillitsReserva,
+    elefantes: state.elefantes,
+    componentes: state.componentes,
+    defeitos: state.defeitos,
+    limiteAlerta: state.limiteAlerta,
+    calibracao: state.calibracao,
+    pessoas: state.pessoas,
+    opreCiclo: state.opreCiclo
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = `skillit_tracker_backup_${nowParts().dataISO}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast("Backup baixado");
+});
+
+document.getElementById("btnRestaurarBackup").addEventListener("click", ()=>{
+  document.getElementById("inpRestaurarBackup").click();
+});
+
+document.getElementById("inpRestaurarBackup").addEventListener("change", (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    try{
+      const backup = JSON.parse(ev.target.result);
+      if(backup.tipo !== "skillit_tracker_backup"){
+        toast("Este arquivo não é um backup do Skillit Tracker");
+        return;
+      }
+      if(backup.skillits) state.skillits = backup.skillits;
+      if(backup.skillitsReserva) state.skillitsReserva = backup.skillitsReserva;
+      if(backup.elefantes) state.elefantes = backup.elefantes;
+      if(backup.componentes) state.componentes = backup.componentes;
+      if(backup.defeitos) state.defeitos = backup.defeitos;
+      if(backup.limiteAlerta) state.limiteAlerta = backup.limiteAlerta;
+      if(backup.calibracao) state.calibracao = backup.calibracao;
+      if(backup.pessoas) state.pessoas = backup.pessoas;
+      if(backup.opreCiclo) state.opreCiclo = backup.opreCiclo;
+      persistConfig();
+      toast(`✅ Backup de ${backup.dataExportacao ? backup.dataExportacao.slice(0,10) : "?"} restaurado`);
+    }catch(err){
+      console.error(err);
+      toast("Arquivo de backup inválido");
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+});
+
+/* =========================================================
+   RELATÓRIO PDF — Skillits & Tanque de Combustível
+   ========================================================= */
+let periodoPdfSelecionado = "diario";
+document.querySelectorAll("#chipPeriodoPdf .chip").forEach(chip=>{
+  chip.addEventListener("click", ()=>{
+    periodoPdfSelecionado = chip.dataset.periodo;
+    document.querySelectorAll("#chipPeriodoPdf .chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+    document.getElementById("pdfPeriodoCustomRow").style.display = periodoPdfSelecionado === "personalizado" ? "flex" : "none";
+  });
+});
+
+function intervaloPdfAtual(){
+  if(periodoPdfSelecionado === "personalizado"){
+    const hoje = nowParts().dataISO;
+    let inicioISO = document.getElementById("pdfInicioCustom").value || hoje;
+    let fimISO = document.getElementById("pdfFimCustom").value || hoje;
+    if(inicioISO > fimISO){ [inicioISO, fimISO] = [fimISO, inicioISO]; }
+    const dias = Math.max(1, Math.round((new Date(fimISO) - new Date(inicioISO)) / 86400000) + 1);
+    return { inicioISO, fimISO, dias, label: `Personalizado (${inicioISO} a ${fimISO})` };
+  }
+  return calcularIntervaloPeriodo(periodoPdfSelecionado);
+}
+
+function calcularIntervaloPeriodo(periodo){
+  const hoje = new Date();
+  const fimISO = nowParts().dataISO;
+  let dias = 1;
+  let label = "Diário — Hoje";
+  if(periodo === "semanal"){ dias = 7; label = "Semanal — Últimos 7 dias"; }
+  if(periodo === "mensal"){ dias = 30; label = "Mensal — Últimos 30 dias"; }
+  const inicioDate = new Date(hoje.getTime() - (dias-1)*86400000);
+  const inicioISO = dataLocalISO(inicioDate);
+  return { inicioISO, fimISO, label, dias };
+}
+
+function criarCanvasPagina(){
+  const W = 794, H = 1123; // proporção A4 em px (96dpi)
+  const canvas = document.createElement("canvas");
+  const dpr = 2; // renderiza em alta resolução pra ficar nítido no PDF
+  canvas.width = W*dpr; canvas.height = H*dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle = "#f2f4f8";
+  ctx.fillRect(0,0,W,H);
+  return { canvas, ctx, W, H };
+}
+
+function desenharCabecalhoPdf(ctx, W, titulo, subtitulo){
+  const grad = ctx.createLinearGradient(0,0,W,120);
+  grad.addColorStop(0, "#001e50");
+  grad.addColorStop(1, "#0040c1");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,W,120);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.font = "bold 26px Segoe UI, sans-serif";
+  ctx.fillText("VW Skillit Tracker", 36, 48);
+  ctx.font = "14px Segoe UI, sans-serif";
+  ctx.globalAlpha = 0.85;
+  ctx.fillText(titulo, 36, 74);
+  ctx.font = "12px Segoe UI, sans-serif";
+  ctx.fillText(subtitulo, 36, 96);
+  ctx.globalAlpha = 1;
+}
+
+function desenharKpiCard(ctx, x, y, w, h, label, valor, cor, valorFontSize){
+  ctx.fillStyle = "#ffffff";
+  roundRectPath(ctx, x, y, w, h, 10);
+  ctx.fill();
+  ctx.fillStyle = cor;
+  ctx.fillRect(x, y, 5, h);
+  ctx.fillStyle = "#5a6072";
+  ctx.font = "bold 10.5px Segoe UI, sans-serif";
+  wrapText(ctx, label, x+18, y+22, w-30, 13);
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = `bold ${valorFontSize||24}px Segoe UI, sans-serif`;
+  ctx.fillText(String(valor), x+18, y+h-16);
+}
+
+function desenharBarrasPdf(ctx, x, y, w, h, dataMap, corBase){
+  const entries = Object.entries(dataMap).sort((a,b)=>b[1]-a[1]).slice(0,12);
+  ctx.fillStyle = "#ffffff";
+  roundRectPath(ctx, x, y, w, h, 10);
+  ctx.fill();
+  if(entries.length===0){
+    ctx.fillStyle = "#94a0bd";
+    ctx.font = "13px Segoe UI, sans-serif";
+    ctx.fillText("Sem dados no período", x+20, y+h/2);
+    return;
+  }
+  const max = Math.max(...entries.map(e=>e[1]), 1);
+  const padTop = 24, padBottom = 30, padSide = 24;
+  const areaW = w - padSide*2, areaH = h - padTop - padBottom;
+  const barGap = 8;
+  const barW = Math.max((areaW/entries.length) - barGap, 8);
+  entries.forEach(([label,val],i)=>{
+    const bx = x + padSide + i*(barW+barGap);
+    const barH = (val/max) * areaH;
+    const by = y + padTop + (areaH - barH);
+    ctx.fillStyle = corBase;
+    roundRectPath(ctx, bx, by, barW, barH, 3);
+    ctx.fill();
+    ctx.fillStyle = "#1a1a2e";
+    ctx.font = "bold 11px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(val, bx+barW/2, by-6);
+    ctx.fillStyle = "#5a6072";
+    ctx.font = "10px Segoe UI, sans-serif";
+    const lbl = String(label).length>6 ? String(label).slice(0,5)+"…" : label;
+    ctx.fillText(lbl, bx+barW/2, y+h-12);
+    ctx.textAlign = "left";
+  });
+}
+
+function desenharTabelaPdf(ctx, x, y, w, titulo, colunas, linhas){
+  ctx.fillStyle = "#1a1a2e";
+  ctx.font = "bold 14px Segoe UI, sans-serif";
+  ctx.fillText(titulo, x, y);
+  y += 14;
+
+  const rowH = 26;
+  const colW = w / colunas.length;
+
+  ctx.fillStyle = "#0040c1";
+  roundRectPath(ctx, x, y, w, rowH, 6);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 11px Segoe UI, sans-serif";
+  colunas.forEach((c,i)=>{ ctx.fillText(c, x + i*colW + 10, y + 17); });
+  y += rowH;
+
+  linhas.forEach((linha, idx)=>{
+    ctx.fillStyle = idx % 2 === 0 ? "#ffffff" : "#f2f4f8";
+    ctx.fillRect(x, y, w, rowH);
+    ctx.fillStyle = "#1a1a2e";
+    ctx.font = "11.5px Segoe UI, sans-serif";
+    linha.forEach((val,i)=>{ ctx.fillText(String(val), x + i*colW + 10, y + 17); });
+    y += rowH;
+  });
+
+  return y;
+}
+
+function montarRelatorioPDF(){
+  if(typeof jspdf === "undefined"){ toast("Biblioteca de PDF não carregou — verifique a conexão"); return null; }
+  const { jsPDF } = jspdf;
+  const { inicioISO, fimISO, label } = intervaloPdfAtual();
+  const doHoje = state.retrabalhos.filter(r => r.data >= inicioISO && r.data <= fimISO);
+  const doTanque = doHoje.filter(r => r.componente === "Tanque de Combustível");
+
+  const porSkillit = contarPor("skillit", doHoje);
+  const skillitTop = Object.entries(porSkillit).sort((a,b)=>b[1]-a[1])[0];
+  const porSkillitLado = contarPor("lado", doHoje);
+  const porPosicaoTanque = contarPor("lado", doTanque);
+  const porDefeitoTanque = contarPor("defeito", doTanque);
+  const posicaoTanqueTop = Object.entries(porPosicaoTanque).sort((a,b)=>b[1]-a[1])[0];
+
+  const doc = new jsPDF({ unit:"px", format:[794,1123], hotfixes:["px_scaling"] });
+
+  // ---------- PÁGINA 1 — Capa e KPIs gerais ----------
+  const p1 = criarCanvasPagina();
+  desenharCabecalhoPdf(p1.ctx, p1.W, `Relatório ${label}`, `Gerado em ${nowParts().dataBR} às ${nowParts().hora}  ·  Período: ${inicioISO} a ${fimISO}`);
+  let y = 150;
+  desenharKpiCard(p1.ctx, 36, y, 340, 100, "TOTAL DE RETRABALHOS NO PERÍODO", doHoje.length, "#0040c1", 40);
+  desenharKpiCard(p1.ctx, 400, y, 358, 100, "SKILLIT MAIS CRÍTICA", skillitTop ? `Skillit ${skillitTop[0]} (${skillitTop[1]})` : "Sem ocorrências", "#d50000", 18);
+  y += 118;
+  desenharKpiCard(p1.ctx, 36, y, 340, 100, "RETRABALHOS NO TANQUE DE COMBUSTÍVEL", doTanque.length, "#ff6d00", 40);
+  desenharKpiCard(p1.ctx, 400, y, 358, 100, "POSIÇÃO MAIS CRÍTICA (TANQUE)", posicaoTanqueTop ? `Posição ${posicaoTanqueTop[0]} (${posicaoTanqueTop[1]})` : "Sem ocorrências", "#ff6d00", 18);
+  y += 140;
+  p1.ctx.fillStyle = "#1a1a2e";
+  p1.ctx.font = "bold 15px Segoe UI, sans-serif";
+  p1.ctx.fillText("Retrabalhos por Skillit (Top 12)", 36, y);
+  y += 14;
+  desenharBarrasPdf(p1.ctx, 36, y, 722, 260, porSkillit, "#0040c1");
+  y += 284;
+  p1.ctx.fillStyle = "#1a1a2e";
+  p1.ctx.font = "bold 15px Segoe UI, sans-serif";
+  p1.ctx.fillText("Retrabalhos por Posição do Tanque de Combustível", 36, y);
+  y += 14;
+  desenharBarrasPdf(p1.ctx, 36, y, 722, 200, porPosicaoTanque, "#ff6d00");
+  p1.ctx.fillStyle = "#94a0bd";
+  p1.ctx.font = "11px Segoe UI, sans-serif";
+  p1.ctx.fillText("Página 1 de 4 — Visão Geral", 36, p1.H-20);
+
+  // ---------- PÁGINA 2 — Detalhe Skillit ----------
+  const p2 = criarCanvasPagina();
+  desenharCabecalhoPdf(p2.ctx, p2.W, "Detalhamento — Skillits", `Ranking completo de retrabalhos por Skillit no período ${label.toLowerCase()}`);
+  y = 150;
+  const rankingSkillit = Object.entries(porSkillit).sort((a,b)=>b[1]-a[1]);
+  const pctSkillit = doHoje.length || 1;
+  const linhasSkillit = rankingSkillit.slice(0,14).map(([sk,qtd],i)=>[`${i+1}º`, `Skillit ${sk}`, qtd, `${((qtd/pctSkillit)*100).toFixed(1)}%`]);
+  y = desenharTabelaPdf(p2.ctx, 36, y, 722, "Ranking de Skillits por Volume de Retrabalho", ["#","Skillit","Qtde","% do total"], linhasSkillit.length ? linhasSkillit : [["—","Sem dados no período","—","—"]]);
+  y += 30;
+  const linhasLado = Object.entries(porSkillitLado).sort((a,b)=>b[1]-a[1]).map(([pos,qtd])=>[`Posição ${pos}`, qtd, `${((qtd/pctSkillit)*100).toFixed(1)}%`]);
+  desenharTabelaPdf(p2.ctx, 36, y, 722, "Retrabalhos de Skillit por Posição (Lado)", ["Posição","Qtde","% do total"], linhasLado.length ? linhasLado : [["—","Sem dados no período","—"]]);
+  p2.ctx.fillStyle = "#94a0bd";
+  p2.ctx.font = "11px Segoe UI, sans-serif";
+  p2.ctx.fillText("Página 2 de 4 — Detalhamento Skillits", 36, p2.H-20);
+
+  // ---------- PÁGINA 3 — Top 10 Skillits por Posição (individual) ----------
+  const p25 = criarCanvasPagina();
+  desenharCabecalhoPdf(p25.ctx, p25.W, "Detalhamento — Top 10 Skillits por Posição", `Ranking de posição individual das Skillits com mais retrabalho no período ${label.toLowerCase()}`);
+  const top10SkillitsList = rankingSkillit.slice(0,10).map(([sk])=>sk);
+  const colX = [36, 400];
+  const colW = 358;
+  let colY = [150, 150];
+  let col = 0;
+  top10SkillitsList.forEach(sk=>{
+    const registrosSk = doHoje.filter(r => r.skillit === sk);
+    const { porPosicao, totalOcorrencias } = calcularPosicaoPorSkillit(registrosSk);
+    const linhasSk = porPosicao.filter(([,v])=>v>0).map(([pos,v])=>[pos, v, `${((v/totalOcorrencias)*100).toFixed(1)}%`]);
+    const linhasFinal = linhasSk.length ? linhasSk : [["Sem posição registrada","—","—"]];
+    const alturaEstimada = 14 + 26 + linhasFinal.length*26 + 20;
+    if(colY[col] + alturaEstimada > p25.H - 40){
+      col = col === 0 ? 1 : 0;
+    }
+    colY[col] = desenharTabelaPdf(p25.ctx, colX[col], colY[col], colW, `Skillit ${sk}`, ["Posição","Qtde","%"], linhasFinal);
+    colY[col] += 20;
+  });
+  p25.ctx.fillStyle = "#94a0bd";
+  p25.ctx.font = "11px Segoe UI, sans-serif";
+  p25.ctx.fillText("Página 3 de 4 — Top 10 Skillits por Posição", 36, p25.H-20);
+
+  // ---------- PÁGINA 4 — Tanque de Combustível por Posição ----------
+  const p3 = criarCanvasPagina();
+  desenharCabecalhoPdf(p3.ctx, p3.W, "Detalhamento — Tanque de Combustível", `Retrabalhos por posição no período ${label.toLowerCase()}`);
+  y = 150;
+  p3.ctx.fillStyle = "#1a1a2e";
+  p3.ctx.font = "bold 15px Segoe UI, sans-serif";
+  p3.ctx.fillText("Retrabalhos por Posição", 36, y);
+  y += 14;
+  desenharBarrasPdf(p3.ctx, 36, y, 722, 200, porPosicaoTanque, "#ff6d00");
+  y += 224;
+  const linhasPosicao = Object.entries(porPosicaoTanque).sort((a,b)=>b[1]-a[1]).map(([pos,qtd])=>[`Posição ${pos}`, qtd, `${((qtd/(doTanque.length||1))*100).toFixed(1)}%`]);
+  y = desenharTabelaPdf(p3.ctx, 36, y, 722, "Ranking por Posição", ["Posição","Qtde","% do Tanque"], linhasPosicao.length ? linhasPosicao : [["—","—","—"]]);
+  y += 30;
+  const linhasDefeitoTanque = Object.entries(porDefeitoTanque).sort((a,b)=>b[1]-a[1]).map(([d,qtd])=>[d, qtd]);
+  desenharTabelaPdf(p3.ctx, 36, y, 722, "Tipos de Defeito — Tanque de Combustível", ["Defeito","Qtde"], linhasDefeitoTanque.length ? linhasDefeitoTanque : [["Sem dados no período","—"]]);
+  p3.ctx.fillStyle = "#94a0bd";
+  p3.ctx.font = "11px Segoe UI, sans-serif";
+  p3.ctx.fillText("Página 4 de 4 — Tanque de Combustível", 36, p3.H-20);
+
+  // ---------- Montar PDF ----------
+  [p1,p2,p25,p3].forEach((pagina,i)=>{
+    if(i>0) doc.addPage([794,1123]);
+    doc.addImage(pagina.canvas.toDataURL("image/png"), "PNG", 0, 0, 794, 1123);
+  });
+
+  const nomeArquivo = `skillit_tracker_relatorio_${periodoPdfSelecionado}_${nowParts().dataISO}.pdf`;
+  return { doc, nomeArquivo };
+}
+
+document.getElementById("btnGerarPdf").addEventListener("click", ()=>{
+  const resultado = montarRelatorioPDF();
+  if(!resultado) return;
+  resultado.doc.save(resultado.nomeArquivo);
+  toast("📄 Relatório PDF baixado");
+});
+
+document.getElementById("btnEnviarPdfWhats").addEventListener("click", async ()=>{
+  const resultado = montarRelatorioPDF();
+  if(!resultado) return;
+  const { doc, nomeArquivo } = resultado;
+  const blob = doc.output("blob");
+  const file = new File([blob], nomeArquivo, {type:"application/pdf"});
+  let compartilhou = false;
+  if(navigator.share){
+    try{
+      if(!navigator.canShare || navigator.canShare({files:[file]})){
+        await navigator.share({files:[file], title:"VW Skillit Tracker — Relatório"});
+        compartilhou = true;
+      }
+    }catch(err){
+      if(err.name === "AbortError"){ compartilhou = true; } // usuário cancelou, não é erro
+    }
+  }
+  if(!compartilhou){
+    doc.save(nomeArquivo);
+    toast("PDF baixado — anexe manualmente no WhatsApp");
+    window.open("https://wa.me/", "_blank");
+  }
+});
+
+/* =========================================================
+   ENVIAR RESUMO DO DIA COMO IMAGEM (canvas) POR WHATSAPP
+   ========================================================= */
+function roundRectPath(ctx,x,y,w,h,r){
+  if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(x,y,w,h,r); return; }
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+function wrapText(ctx, text, x, y, maxWidth, lineHeight){
+  const words = String(text).split(" ");
+  let line = "";
+  let curY = y;
+  for(let i=0;i<words.length;i++){
+    const testLine = line + words[i] + " ";
+    if(ctx.measureText(testLine).width > maxWidth && i>0){
+      ctx.fillText(line, x, curY);
+      line = words[i] + " ";
+      curY += lineHeight;
+    }else{
+      line = testLine;
+    }
+  }
+  ctx.fillText(line, x, curY);
+  return curY;
+}
+
+function gerarImagemResumo(){
+  const canvas = document.getElementById("canvasResumo");
+  const dpr = window.devicePixelRatio || 1;
+  const W = 720, H = 980;
+  canvas.width = W*dpr; canvas.height = H*dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+
+  ctx.fillStyle = "#f2f4f8";
+  ctx.fillRect(0,0,W,H);
+
+  const grad = ctx.createLinearGradient(0,0,W,140);
+  grad.addColorStop(0, "#001e50");
+  grad.addColorStop(1, "#0040c1");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,W,140);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.font = "bold 30px Segoe UI, sans-serif";
+  ctx.fillText("VW Skillit Tracker", 30, 55);
+  ctx.font = "15px Segoe UI, sans-serif";
+  ctx.globalAlpha = 0.85;
+  ctx.fillText("Resumo do Dia — Rastreabilidade Fahrwerk", 30, 82);
+  ctx.globalAlpha = 1;
+
+  const n = nowParts();
+  ctx.font = "bold 14px Segoe UI, sans-serif";
+  ctx.fillText(`📅 ${n.dataBR}  ·  ${n.turno}`, 30, 115);
+
+  const doHoje = state.retrabalhos.filter(r=>r.data===n.dataISO);
+  const skillitTop = Object.entries(contarPor("skillit", doHoje)).sort((a,b)=>b[1]-a[1])[0];
+  const elefanteTop = Object.entries(contarPor("elefante", doHoje)).sort((a,b)=>b[1]-a[1])[0];
+  const compTop = Object.entries(contarPor("componente", doHoje)).sort((a,b)=>b[1]-a[1])[0];
+
+  let y = 175;
+  ctx.fillStyle = "#ffffff";
+  roundRectPath(ctx, 30, y, W-60, 110, 14);
+  ctx.fill();
+  ctx.fillStyle = "#5a6072";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.fillText("TOTAL DE RETRABALHOS HOJE", 50, y+35);
+  ctx.fillStyle = "#0040c1";
+  ctx.font = "bold 54px Segoe UI, sans-serif";
+  ctx.fillText(String(doHoje.length), 50, y+92);
+
+  y += 132;
+  const linhas = [
+    {label:"SKILLIT MAIS CRÍTICA", valor: skillitTop ? `Skillit ${skillitTop[0]} — ${skillitTop[1]} ocorrência(s)` : "Sem ocorrências hoje", cor:"#d50000"},
+    {label:"ELEFANTE MAIS CRÍTICO", valor: elefanteTop ? `Elefante ${elefanteTop[0]} — ${elefanteTop[1]} ocorrência(s)` : "Sem ocorrências hoje", cor:"#ff6d00"},
+    {label:"COMPONENTE MAIS CRÍTICO", valor: compTop ? `${compTop[0]} — ${compTop[1]} ocorrência(s)` : "Sem ocorrências hoje", cor:"#0040c1"}
+  ];
+  linhas.forEach(l=>{
+    ctx.fillStyle = "#ffffff";
+    roundRectPath(ctx, 30, y, W-60, 96, 14);
+    ctx.fill();
+    ctx.fillStyle = l.cor;
+    ctx.fillRect(30, y, 6, 96);
+    ctx.fillStyle = "#5a6072";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.fillText(l.label, 55, y+32);
+    ctx.fillStyle = "#1a1a2e";
+    ctx.font = "bold 19px Segoe UI, sans-serif";
+    wrapText(ctx, l.valor, 55, y+62, W-110, 24);
+    y += 114;
+  });
+
+  ctx.fillStyle = "#94a0bd";
+  ctx.font = "12px Segoe UI, sans-serif";
+  ctx.fillText(`Gerado em ${n.dataBR} às ${n.hora}`, 30, H-25);
+
+  return canvas;
+}
+
+function baixarCanvas(canvas){
+  canvas.toBlob(blob=>{
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `skillit_resumo_${nowParts().dataISO}.png`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, "image/png");
+}
+
+/* =========================================================
+   ENVIAR DETALHE DE UMA SKILLIT (POR POSIÇÃO) POR WHATSAPP
+   ========================================================= */
+function gerarImagemDetalheSkillit(){
+  if(!ultimoDetalheSkillit) return null;
+  const { skillit, label, total, porPosicaoReal, totalOcorrenciasPosicao } = ultimoDetalheSkillit;
+  const canvas = document.getElementById("canvasDetalheSkillit");
+  const dpr = window.devicePixelRatio || 1;
+  const W = 720, H = 560;
+  canvas.width = W*dpr; canvas.height = H*dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = "#f2f4f8";
+  ctx.fillRect(0,0,W,H);
+
+  const n = nowParts();
+  desenharCabecalhoPdf(ctx, W, `Skillit ${skillit} — ${label}`, `Gerado em ${n.dataBR} às ${n.hora}`);
+
+  let y = 150;
+  desenharKpiCard(ctx, 30, y, W-60, 90, "TOTAL NO PERÍODO", total, "#0040c1", 34);
+  y += 118;
+
+  const linhas = porPosicaoReal.map(([pos,v])=>[`Posição ${pos}`, v, `${((v/totalOcorrenciasPosicao)*100).toFixed(1)}%`]);
+  desenharTabelaPdf(ctx, 30, y, W-60, `Ranking por Posição — Skillit ${skillit}`, ["Posição","Qtde","% das Ocorrências"], linhas.length ? linhas : [["Sem dados","—","—"]]);
+
+  return canvas;
+}
+
+document.getElementById("btnEnviarDetalheSkillitWhats").addEventListener("click", ()=>{
+  if(!ultimoDetalheSkillit){ toast("Nenhum dado pra enviar"); return; }
+  gerarImagemDetalheSkillit();
+  document.getElementById("modalDetalheSkillitImagem").classList.add("open");
+});
+
+document.getElementById("btnBaixarDetalheSkillit").addEventListener("click", ()=>{
+  baixarCanvas(document.getElementById("canvasDetalheSkillit"));
+});
+
+document.getElementById("btnBaixarDetalheSkillitPdf").addEventListener("click", ()=>{
+  if(typeof jspdf === "undefined"){ toast("Biblioteca de PDF não carregou — verifique a conexão"); return; }
+  if(!ultimoDetalheSkillit){ toast("Nenhum dado pra gerar o PDF"); return; }
+  const { jsPDF } = jspdf;
+  const canvas = document.getElementById("canvasDetalheSkillit");
+  const larguraPx = 595; // A4 em pt/px aproximado, mantendo proporção do canvas (720x560)
+  const alturaPx = larguraPx * (canvas.height / canvas.width);
+  const doc = new jsPDF({ unit:"px", format:[larguraPx, alturaPx], hotfixes:["px_scaling"] });
+  doc.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, larguraPx, alturaPx);
+  doc.save(`skillit_${ultimoDetalheSkillit.skillit}_detalhe_${nowParts().dataISO}.pdf`);
+  toast("📄 PDF baixado");
+});
+
+document.getElementById("btnCompartilharDetalheSkillit").addEventListener("click", ()=>{
+  const canvas = document.getElementById("canvasDetalheSkillit");
+  canvas.toBlob(async (blob)=>{
+    if(!blob){ toast("Erro ao gerar imagem"); return; }
+    const nomeArquivo = `skillit_${ultimoDetalheSkillit ? ultimoDetalheSkillit.skillit : "detalhe"}_${nowParts().dataISO}.png`;
+    const file = new File([blob], nomeArquivo, {type:"image/png"});
+    let compartilhou = false;
+    if(navigator.share){
+      try{
+        if(!navigator.canShare || navigator.canShare({files:[file]})){
+          await navigator.share({files:[file], title:"VW Skillit Tracker — Detalhe da Skillit"});
+          compartilhou = true;
+        }
+      }catch(err){
+        if(err.name === "AbortError"){ compartilhou = true; }
+      }
+    }
+    if(!compartilhou){
+      baixarCanvas(canvas);
+      toast("Imagem baixada — anexe manualmente no WhatsApp");
+      window.open("https://wa.me/", "_blank");
+    }
+  }, "image/png");
+});
+
+document.getElementById("btnEnviarWhats").addEventListener("click", ()=>{
+  gerarImagemResumo();
+  document.getElementById("modalResumoImagem").classList.add("open");
+});
+
+document.getElementById("btnBaixarResumo").addEventListener("click", ()=>{
+  baixarCanvas(document.getElementById("canvasResumo"));
+});
+
+document.getElementById("btnCompartilharResumo").addEventListener("click", ()=>{
+  const canvas = document.getElementById("canvasResumo");
+  canvas.toBlob(async (blob)=>{
+    if(!blob){ toast("Erro ao gerar imagem"); return; }
+    const file = new File([blob], `skillit_resumo_${nowParts().dataISO}.png`, {type:"image/png"});
+    let compartilhou = false;
+    if(navigator.share){
+      try{
+        if(!navigator.canShare || navigator.canShare({files:[file]})){
+          await navigator.share({files:[file], title:"VW Skillit Tracker — Resumo do Dia"});
+          compartilhou = true;
+        }
+      }catch(err){
+        if(err.name === "AbortError"){ compartilhou = true; } // usuário cancelou, não é erro
+      }
+    }
+    if(!compartilhou){
+      baixarCanvas(canvas);
+      toast("Imagem baixada — anexe manualmente no WhatsApp");
+      window.open("https://wa.me/", "_blank");
+    }
+  }, "image/png");
+});
+
+/* =========================================================
+   PRESENÇA / EQUIPE — quem está online, cadastro de pessoas
+   ========================================================= */
+function nomeAtual(){
+  return localStorage.getItem("skillit_meu_nome") || null;
+}
+
+function definirMeuNome(nome){
+  localStorage.setItem("skillit_meu_nome", nome);
+  atualizarPresencaAgora();
+}
+
+function tempoRelativo(ts){
+  const diffMs = Date.now() - ts;
+  const min = Math.floor(diffMs/60000);
+  if(min < 1) return "agora";
+  if(min < 60) return `há ${min} min`;
+  const h = Math.floor(min/60);
+  if(h < 24) return `há ${h}h`;
+  const dias = Math.floor(h/24);
+  return `há ${dias}d`;
+}
+
+function atualizarPresencaAgora(){
+  const nome = nomeAtual();
+  if(!nome) return;
+  const registro = { nome, ts: Date.now() };
+  if(firestoreReady){
+    db.collection("presenca").doc(nome).set(registro).catch(e=>console.error(e));
+  }else{
+    state.presenca[nome] = registro;
+    renderPresenca();
+  }
+}
+
+function renderPresenca(){
+  const el = document.getElementById("listaPresenca");
+  const label = document.getElementById("presencaLabel");
+  const dot = document.getElementById("presencaDot");
+  if(!nomeAtual() && label){
+    label.textContent = "Selecione seu nome";
+    if(dot) dot.classList.remove("on");
+  }
+  if(!el) return;
+  const pessoas = state.pessoas.length ? state.pessoas : Object.keys(state.presenca).map(n=>({nome:n, papel:""}));
+  if(pessoas.length===0){
+    el.innerHTML = '<div class="empty-state">Nenhuma pessoa cadastrada ainda</div>';
+  }else{
+    el.innerHTML = pessoas.map(pessoa=>{
+      const nome = pessoa.nome;
+      const p = state.presenca[nome];
+      const online = p && (Date.now() - p.ts) < 2*60*1000;
+      const dotHtml = `<span class="online-dot${online ? ' on' : ''}" style="margin-right:8px;"></span>`;
+      const texto = p ? tempoRelativo(p.ts) : "nunca acessou";
+      const destaque = nome === nomeAtual() ? " (você)" : "";
+      const papelTxt = pessoa.papel ? ` <span style="color:var(--text-soft); font-size:11px;">· ${pessoa.papel}</span>` : "";
+      return `<div class="list-item"><span style="display:flex; align-items:center;">${dotHtml}${nome}${destaque}${papelTxt}</span><span style="font-size:11px; color:var(--text-soft);">${texto}</span></div>`;
+    }).join("");
+  }
+
+  const onlineCount = pessoas.filter(pessoa=>{
+    const p = state.presenca[pessoa.nome];
+    return p && (Date.now() - p.ts) < 2*60*1000;
+  }).length;
+  if(nomeAtual()){
+    if(label) label.textContent = `${onlineCount} online`;
+    if(dot) dot.classList.toggle("on", onlineCount > 0);
+  }
+}
+
+function renderSelMeuNome(){
+  const sel = document.getElementById("selMeuNome");
+  if(!sel) return;
+  sel.innerHTML = '<option value="">Selecione...</option>' + state.pessoas.map(p=>`<option value="${p.nome}">${p.nome} (${p.papel})</option>`).join("");
+  const atual = nomeAtual();
+  if(atual) sel.value = atual;
+}
+
+function renderListaPessoasCadastro(){
+  const el = document.getElementById("listaPessoasCadastro");
+  if(!el) return;
+  el.innerHTML = state.pessoas.length
+    ? state.pessoas.map(p=>`
+        <div class="list-item"><span>${p.nome} <span style="color:var(--text-soft); font-size:11px;">· ${p.papel}</span></span><button class="mini-del" data-nome="${p.nome}">🗑️</button></div>`).join("")
+    : '<div class="empty-state">Nenhuma pessoa cadastrada</div>';
+  el.querySelectorAll(".mini-del").forEach(b=>{
+    b.addEventListener("click", ()=>{
+      state.pessoas = state.pessoas.filter(p=>p.nome!==b.dataset.nome);
+      persistConfig();
+      if(nomeAtual() === b.dataset.nome){ localStorage.removeItem("skillit_meu_nome"); }
+      renderSelMeuNome();
+      renderListaPessoasCadastro();
+      renderPresenca();
+      toast("Pessoa removida");
+    });
+  });
+}
+
+document.getElementById("btnAbrirPresenca").addEventListener("click", ()=>{
+  document.getElementById("modalPresenca").classList.add("open");
+  renderPresenca();
+  renderSelMeuNome();
+  renderListaPessoasCadastro();
+});
+
+document.getElementById("btnAtualizarPresenca").addEventListener("click", ()=>{
+  if(!nomeAtual()){
+    toast("Selecione seu nome em 'Gerenciar pessoas' primeiro");
+    document.getElementById("painelGerenciarPessoas").style.display = "block";
+    return;
+  }
+  atualizarPresencaAgora();
+  toast("Presença atualizada");
+});
+
+document.getElementById("btnGerenciarPessoas").addEventListener("click", ()=>{
+  const p = document.getElementById("painelGerenciarPessoas");
+  p.style.display = (p.style.display === "none" || !p.style.display) ? "block" : "none";
+});
+
+document.getElementById("btnAddPessoa").addEventListener("click", ()=>{
+  const nome = document.getElementById("inpNovaPessoa").value.trim();
+  const papel = document.getElementById("selNovaPessoaPapel").value;
+  if(!nome){ toast("Informe o nome"); return; }
+  if(state.pessoas.some(p=>p.nome===nome)){ toast("Já existe"); return; }
+  state.pessoas.push({nome, papel});
+  document.getElementById("inpNovaPessoa").value = "";
+  persistConfig();
+  renderSelMeuNome();
+  renderListaPessoasCadastro();
+  renderPresenca();
+  toast("Pessoa adicionada");
+});
+
+document.getElementById("selMeuNome").addEventListener("change", (e)=>{
+  const nome = e.target.value;
+  if(nome){
+    definirMeuNome(nome);
+    renderPresenca();
+    toast(`Você está identificado como ${nome}`);
+  }
+});
+
+setInterval(atualizarPresencaAgora, 25000);   // heartbeat: renova presença a cada 25s
+setInterval(renderPresenca, 30000);           // atualiza os textos "há X min" mesmo sem dado novo
+
+/* =========================================================
+   INICIALIZAÇÃO
+   ========================================================= */
+localLoad();
+seedPadrao();
+updateHeaderClock();
+initFirebase();
+renderAll();
+renderPresenca();
+
+if(nomeAtual()){
+  atualizarPresencaAgora();
+}else{
+  setTimeout(()=>{
+    toast("👋 Selecione seu nome em Equipe para aparecer como online");
+    document.getElementById("modalPresenca").classList.add("open");
+    document.getElementById("painelGerenciarPessoas").style.display = "block";
+    renderSelMeuNome();
+    renderListaPessoasCadastro();
+  }, 600);
+}
+</script>
+</body>
+</html>
