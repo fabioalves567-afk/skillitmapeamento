@@ -613,7 +613,7 @@ canvas.chart{width:100%; height:180px;}
     <span class="pill" id="firebaseStatus">📴 Offline</span>
   </div>
   <div class="header-actions">
-    <button class="hbtn" id="btnAtualizarDados" title="Juntar registros (e, se quiser, a calibração) de um backup .json de outro aparelho">🔄 Atualizar dados</button>
+    <button class="hbtn" id="btnAtualizarDados" title="Traz registros e cadastros de um backup .json de outro aparelho">🔄 Atualizar dados</button>
     <button class="hbtn hbtn-bk" id="btnBackupHeader" title="Backup">💾 Backup</button>
     <input type="file" id="inpAtualizarDados" accept="application/json,.json" style="display:none;">
   </div>
@@ -1287,6 +1287,34 @@ function seedPadrao(){
   migrarCalibracao();
 }
 
+// Cadastro "de fábrica" = nunca foi mexido (componentes, defeitos, sequência e calibração originais).
+// Um cadastro de fábrica sempre perde para um cadastro editado no 🔄 Atualizar.
+const FABRICA_COMPONENTES = JSON.stringify([
+  {nome:"Motor", lados:["Direito","Esquerdo"]},
+  {nome:"Escapamento", lados:["Central","Dianteiro","Traseiro"]},
+  {nome:"Tanque de Combustível", lados:["Direito","Esquerdo","Central"]},
+  {nome:"Alavanca de Mudanças", lados:["Central"]}
+]);
+const FABRICA_DEFEITOS = JSON.stringify(["Parafuso travado","Porca travada","Fora de furação","Rosca danificada","Peça desalinhada","Componente empenado","Furo deslocado","Outro"]);
+function cadastroEhFabrica(o){
+  o = o || state;
+  const c = o.calibracao || {}, f = CALIBRACAO_PADRAO.calibracao;
+  const seq = (o.skillits||[]).slice().sort((a,b)=>a.posicao-b.posicao).map(x=>String(x.skillit));
+  return JSON.stringify(o.componentes||[]) === FABRICA_COMPONENTES
+    && JSON.stringify(o.defeitos||[]) === FABRICA_DEFEITOS
+    && Number(c.opre) === Number(f.opre) && String(c.skillit) === String(f.skillit) && String(c.elefante) === String(f.elefante)
+    && JSON.stringify(seq) === JSON.stringify(CALIBRACAO_PADRAO.ordemSkillits)
+    && (o.skillitsReserva||[]).length === 0
+    && (o.elefantes||[]).length === 301;
+}
+// Celulares que já tinham cadastro editado antes desta versão ganham uma data "antiga" (1),
+// pra valerem mais que um cadastro de fábrica e menos que qualquer edição nova.
+function dataCadastro(o){
+  const t = Number(o && o.cadastroEm) || 0;
+  if(t) return t;
+  return cadastroEhFabrica(o) ? 0 : 1;
+}
+
 /* =========================================================
    PERSISTÊNCIA — Firestore com fallback localStorage
    ========================================================= */
@@ -1318,7 +1346,10 @@ function initFirebase(){
   if(el) el.textContent = "📴 Offline";
 }
 
+// Toda alteração de cadastro passa por aqui e grava QUANDO o cadastro mudou.
+// Essa data vai no backup e decide, no 🔄 Atualizar, qual cadastro é o mais novo.
 function persistConfig(){
+  state.cadastroEm = Date.now();
   localSave();
   renderAll();
 }
@@ -2936,6 +2967,7 @@ function montarBackup(){
     limiteAlerta: state.limiteAlerta,
     calibracao: state.calibracao,
     opreCiclo: state.opreCiclo,
+    cadastroEm: state.cadastroEm || null,
     retrabalhos: state.retrabalhos,
     padrao: getPadrao()
   };
@@ -2982,7 +3014,8 @@ function aplicarBackup(backup){
         state.retrabalhos.sort((x,y)=>(y.ts||0)-(x.ts||0));
       }
       migrarCalibracao();
-      persistConfig();
+      state.cadastroEm = Number(backup.cadastroEm) || Date.now();
+      localSave(); renderAll();
       atualizarModalBackup();
       toast(`✅ Backup de ${backup.dataExportacao ? backup.dataExportacao.slice(0,10) : "?"} restaurado`);
       return true;
@@ -3589,6 +3622,30 @@ function configCalculoDifere(dados){
   return false;
 }
 
+// Lista, em palavras, o que difere entre os cadastros do arquivo e os deste celular
+function resumoDiferencasCadastro(d){
+  const out = [];
+  const J = v => JSON.stringify(v);
+  const ordPos = arr => (arr||[]).map(x=>[Number(x.posicao), String(x.skillit ?? x.elefante)]).sort((a,b)=>a[0]-b[0]);
+  if(Array.isArray(d.componentes) && J(d.componentes) !== J(state.componentes))
+    out.push(`Componentes/lados: ${d.componentes.length} no arquivo · ${state.componentes.length} neste celular`);
+  if(Array.isArray(d.defeitos) && J(d.defeitos) !== J(state.defeitos))
+    out.push(`Tipos de defeito: ${d.defeitos.length} no arquivo · ${state.defeitos.length} neste celular`);
+  if(Array.isArray(d.skillits) && J(ordPos(d.skillits)) !== J(ordPos(state.skillits)))
+    out.push(`Sequência de Skillits diferente`);
+  if(Array.isArray(d.skillitsReserva) && J(d.skillitsReserva) !== J(state.skillitsReserva))
+    out.push(`Skillits reserva diferentes`);
+  if(Array.isArray(d.elefantes) && J(ordPos(d.elefantes)) !== J(ordPos(state.elefantes)))
+    out.push(`Elefantes: ${d.elefantes.length} no arquivo · ${state.elefantes.length} neste celular`);
+  if(d.calibracao && configCalculoDifere(d)){
+    const c = d.calibracao;
+    out.push(`Calibração: arquivo OPRE ${c.opreLabel ?? "?"} = Skillit ${c.skillit} / Elefante ${c.elefante} · este celular OPRE ${state.calibracao.opreLabel ?? "?"} = Skillit ${state.calibracao.skillit} / Elefante ${state.calibracao.elefante}`);
+  }
+  if(d.limiteAlerta && Number(d.limiteAlerta) !== Number(state.limiteAlerta))
+    out.push(`Limite de alerta: ${d.limiteAlerta} no arquivo · ${state.limiteAlerta} neste celular`);
+  return out;
+}
+
 /* 🔄 ATUALIZAR DADOS (padrão Fahrwerk): escolhe um backup .json (ex.: recebido de outro aparelho
    pelo WhatsApp, na pasta Downloads) e SOMA os registros que ainda não existem aqui.
    A configuração deste aparelho (Skillits, calibração, componentes...) NÃO é trocada —
@@ -3617,26 +3674,39 @@ document.getElementById("inpAtualizarDados").addEventListener("change", (e)=>{
       toast(dados && dados.tipo === "skillit_tracker_padrao" ? "Esse arquivo é um padrão — use Cadastros → Restaurar padrão" : "Este arquivo não é um backup do Skillit Tracker");
       return;
     }
-    // --- calibração: se o arquivo calcula diferente deste celular, pergunta se deve usar a do arquivo ---
-    let calibAtualizada = false;
-    if(configCalculoDifere(dados)){
-      const c = dados.calibracao || {};
-      const usar = confirm(
-        `⚠️ A CALIBRAÇÃO deste arquivo é diferente da deste celular — os dois calculam Skillit/Elefante diferente.\n\n` +
-        `Arquivo: OPRE ${c.opreLabel ?? "?"} = Skillit ${c.skillit ?? "?"} / Elefante ${c.elefante ?? "?"}\n` +
-        `Este celular: OPRE ${state.calibracao.opreLabel ?? "?"} = Skillit ${state.calibracao.skillit ?? "?"} / Elefante ${state.calibracao.elefante ?? "?"}\n\n` +
-        `OK = usar a calibração do ARQUIVO (recomendado: todos calculando igual)\nCancelar = manter a deste celular`);
+    // --- CADASTRO COMPLETO: componentes, lados, defeitos, Skillits, reservas, Elefantes,
+    //     calibração, limite e padrão. Fica com o cadastro MAIS NOVO (pela data da última alteração).
+    let cadAtualizado = false, cadMantido = false;
+    const resumo = resumoDiferencasCadastro(dados);
+    if(resumo.length){
+      const tsArq = dataCadastro(dados);
+      const tsLoc = dataCadastro(state);
+      let usar;
+      if(tsArq > tsLoc) usar = true;          // cadastro do arquivo é mais novo → aplica
+      else if(tsLoc > tsArq) usar = false;    // cadastro deste celular é mais novo → mantém
+      else usar = confirm(                    // empate (ex.: dois backups antigos sem data): pergunta
+        `Os CADASTROS deste arquivo são diferentes dos deste celular:\n\n• ${resumo.join("\n• ")}\n\n` +
+        `OK = usar os cadastros do ARQUIVO (recomendado: todos iguais)\nCancelar = manter os deste celular`);
       if(usar){
+        const calibMudou = configCalculoDifere(dados);
         if(Array.isArray(dados.skillits)) state.skillits = dados.skillits;
         if(Array.isArray(dados.skillitsReserva)) state.skillitsReserva = dados.skillitsReserva;
         if(Array.isArray(dados.elefantes)) state.elefantes = dados.elefantes;
+        if(Array.isArray(dados.componentes)) state.componentes = dados.componentes;
+        if(Array.isArray(dados.defeitos)) state.defeitos = dados.defeitos;
+        if(dados.limiteAlerta) state.limiteAlerta = dados.limiteAlerta;
         if(dados.calibracao) state.calibracao = dados.calibracao;
-        if(dados.opreCiclo) state.opreCiclo = dados.opreCiclo;
+        if(calibMudou && dados.opreCiclo) state.opreCiclo = dados.opreCiclo;
+        if(dados.padrao){ try{ localStorage.setItem(PADRAO_KEY, JSON.stringify(dados.padrao)); }catch(e){} }
+        state.cadastroEm = Number(dados.cadastroEm) || tsArq || Date.now();
         migrarCalibracao();
-        calibAtualizada = true;
+        cadAtualizado = true;
+      }else{
+        cadMantido = true;
       }
-    }else if(dados.opreCiclo && dados.opreCiclo.ultimaOpre !== null && dados.opreCiclo.ultimaOpre !== undefined){
-      // mesma calibração: se o outro celular já viu mais voltas da numeração, este acompanha
+    }
+    // mesma calibração: se o outro celular já viu mais voltas da numeração, este acompanha
+    if(!configCalculoDifere(dados) && dados.opreCiclo && dados.opreCiclo.ultimaOpre !== null && dados.opreCiclo.ultimaOpre !== undefined){
       const gArq = (dados.opreCiclo.voltas||0) * TAMANHO_CICLO_OPRE + Number(dados.opreCiclo.ultimaOpre);
       const gLoc = referenciaGlobal();
       if(gLoc === null || gArq > gLoc) state.opreCiclo = Object.assign({}, dados.opreCiclo);
@@ -3661,7 +3731,11 @@ document.getElementById("inpAtualizarDados").addEventListener("change", (e)=>{
     try{ localStorage.setItem(UPD_KEY, `${agora} (${nowParts().dataBR})`); }catch(err){}
     mostrarUltimaAtualizacao();
     renderAll();
-    toast((calibAtualizada ? "🎯 Calibração atualizada · " : "") + (novos ? `✅ ${novos} registro(s) novo(s) adicionado(s)` : "✅ Nenhum registro novo"));
+    const partes = [];
+    if(cadAtualizado) partes.push("⚙️ Cadastros atualizados");
+    if(cadMantido) partes.push("⚙️ Cadastros deste celular mantidos (são mais recentes)");
+    partes.push(novos ? `✅ ${novos} registro(s) novo(s)` : "✅ Nenhum registro novo");
+    toast(partes.join(" · "));
   };
   reader.readAsText(file);
   e.target.value = "";
