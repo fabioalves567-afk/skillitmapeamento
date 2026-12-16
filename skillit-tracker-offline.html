@@ -613,7 +613,7 @@ canvas.chart{width:100%; height:180px;}
     <span class="pill" id="firebaseStatus">📴 Offline</span>
   </div>
   <div class="header-actions">
-    <button class="hbtn" id="btnAtualizarDados" title="Juntar registros de um backup .json de outro aparelho">🔄 Atualizar dados</button>
+    <button class="hbtn" id="btnAtualizarDados" title="Juntar registros (e, se quiser, a calibração) de um backup .json de outro aparelho">🔄 Atualizar dados</button>
     <button class="hbtn hbtn-bk" id="btnBackupHeader" title="Backup">💾 Backup</button>
     <input type="file" id="inpAtualizarDados" accept="application/json,.json" style="display:none;">
   </div>
@@ -837,6 +837,11 @@ canvas.chart{width:100%; height:180px;}
           <input type="text" id="inpElefanteReal" placeholder="Elefante real" style="font-size:12.5px; padding:7px;">
         </div>
       </div>
+    </div>
+    <div id="avisoFabrica" style="display:none; background:#fff3cd; color:#5c4400; border:1px solid #ffd600; border-radius:10px; padding:10px 12px; margin:6px 0 10px; font-size:12.5px; font-weight:600; line-height:1.45;">
+      ⚠️ Este celular está com a <b>calibração de fábrica</b> — pode calcular Skillit/Elefante errado.
+      Peça o backup .json ao monitor e use <b>💾 Backup → 📁 De arquivo .json</b>, ou calibre em <b>⚙️ Cadastros</b> com uma OPRE conferida na Skillit física.
+      <button type="button" id="btnFabricaOk" style="display:block; margin-top:8px; border:1px solid #c9a400; background:#fff; border-radius:8px; padding:6px 10px; font-weight:700; font-family:inherit;">Já conferi, está certo</button>
     </div>
     <p id="infoOpre" style="display:none; font-size:12px; font-weight:600; color:var(--text); background:var(--bg); border-left:4px solid var(--orange); border-radius:6px; padding:8px 10px; margin-top:8px; line-height:1.45;"></p>
     <p id="dicaForaElefante" style="display:none; font-size:11.5px; color:var(--text-soft); margin-top:6px;">
@@ -2128,6 +2133,12 @@ function ajustarNav(){
   if(h && nav) nav.style.top = h.offsetHeight + "px";
 }
 window.addEventListener("resize", ajustarNav);
+document.addEventListener("click", (e)=>{
+  if(e.target && e.target.id === "btnFabricaOk"){
+    try{ localStorage.setItem("skillit_fabrica_conferida","1"); }catch(err){}
+    document.getElementById("avisoFabrica").style.display = "none";
+  }
+});
 window.addEventListener("orientationchange", ()=>setTimeout(ajustarNav, 300));
 
 /* =========================================================
@@ -2153,6 +2164,13 @@ function renderAll(){
   const infoCsv = document.getElementById("infoFiltroCsv");
   if(infoCsv) infoCsv.textContent = state.filtroAtivo ? `🔎 Filtro ativo: o CSV vai exportar ${state.filtroAtivo.length} registro(s). Limpe na aba Pesquisar para exportar tudo.` : "";
   ajustarNav();
+  const avf = document.getElementById("avisoFabrica");
+  if(avf){
+    const c = state.calibracao || {}, f = CALIBRACAO_PADRAO.calibracao;
+    const deFabrica = Number(c.opre) === Number(f.opre) && String(c.skillit) === String(f.skillit) && String(c.elefante) === String(f.elefante);
+    let ok = false; try{ ok = localStorage.getItem("skillit_fabrica_conferida") === "1"; }catch(e){}
+    avf.style.display = (deFabrica && !ok) ? "block" : "none";
+  }
 }
 
 function renderFiltroSkillitOptions(){
@@ -3559,6 +3577,18 @@ function atualizarDados(silencioso){
   renderAll();
   if(!silencioso) toast("🔄 Dados atualizados");
 }
+// Compara o que define o cálculo (sequência + calibração + referência de volta)
+function configCalculoDifere(dados){
+  if(!dados || !dados.calibracao) return false;
+  const seq = arr => JSON.stringify((arr||[]).map(x=>[Number(x.posicao), String(x.skillit ?? x.elefante)]).sort((a,b)=>a[0]-b[0]));
+  const a = dados.calibracao, b = state.calibracao || {};
+  if(Number(a.opre) !== Number(b.opre)) return true;
+  if(String(a.skillit) !== String(b.skillit) || String(a.elefante) !== String(b.elefante)) return true;
+  if(Array.isArray(dados.skillits) && seq(dados.skillits) !== seq(state.skillits)) return true;
+  if(Array.isArray(dados.elefantes) && dados.elefantes.length !== state.elefantes.length) return true;
+  return false;
+}
+
 /* 🔄 ATUALIZAR DADOS (padrão Fahrwerk): escolhe um backup .json (ex.: recebido de outro aparelho
    pelo WhatsApp, na pasta Downloads) e SOMA os registros que ainda não existem aqui.
    A configuração deste aparelho (Skillits, calibração, componentes...) NÃO é trocada —
@@ -3587,6 +3617,31 @@ document.getElementById("inpAtualizarDados").addEventListener("change", (e)=>{
       toast(dados && dados.tipo === "skillit_tracker_padrao" ? "Esse arquivo é um padrão — use Cadastros → Restaurar padrão" : "Este arquivo não é um backup do Skillit Tracker");
       return;
     }
+    // --- calibração: se o arquivo calcula diferente deste celular, pergunta se deve usar a do arquivo ---
+    let calibAtualizada = false;
+    if(configCalculoDifere(dados)){
+      const c = dados.calibracao || {};
+      const usar = confirm(
+        `⚠️ A CALIBRAÇÃO deste arquivo é diferente da deste celular — os dois calculam Skillit/Elefante diferente.\n\n` +
+        `Arquivo: OPRE ${c.opreLabel ?? "?"} = Skillit ${c.skillit ?? "?"} / Elefante ${c.elefante ?? "?"}\n` +
+        `Este celular: OPRE ${state.calibracao.opreLabel ?? "?"} = Skillit ${state.calibracao.skillit ?? "?"} / Elefante ${state.calibracao.elefante ?? "?"}\n\n` +
+        `OK = usar a calibração do ARQUIVO (recomendado: todos calculando igual)\nCancelar = manter a deste celular`);
+      if(usar){
+        if(Array.isArray(dados.skillits)) state.skillits = dados.skillits;
+        if(Array.isArray(dados.skillitsReserva)) state.skillitsReserva = dados.skillitsReserva;
+        if(Array.isArray(dados.elefantes)) state.elefantes = dados.elefantes;
+        if(dados.calibracao) state.calibracao = dados.calibracao;
+        if(dados.opreCiclo) state.opreCiclo = dados.opreCiclo;
+        migrarCalibracao();
+        calibAtualizada = true;
+      }
+    }else if(dados.opreCiclo && dados.opreCiclo.ultimaOpre !== null && dados.opreCiclo.ultimaOpre !== undefined){
+      // mesma calibração: se o outro celular já viu mais voltas da numeração, este acompanha
+      const gArq = (dados.opreCiclo.voltas||0) * TAMANHO_CICLO_OPRE + Number(dados.opreCiclo.ultimaOpre);
+      const gLoc = referenciaGlobal();
+      if(gLoc === null || gArq > gLoc) state.opreCiclo = Object.assign({}, dados.opreCiclo);
+    }
+
     const ids = new Set(state.retrabalhos.map(r=>r.id).filter(Boolean));
     const chaves = new Set(state.retrabalhos.map(r=>`${opreNumero(r.opre)}|${r.ts}`));
     let novos = 0, maiorGlobal = null, opreDoMaior = null;
@@ -3606,7 +3661,7 @@ document.getElementById("inpAtualizarDados").addEventListener("change", (e)=>{
     try{ localStorage.setItem(UPD_KEY, `${agora} (${nowParts().dataBR})`); }catch(err){}
     mostrarUltimaAtualizacao();
     renderAll();
-    toast(novos ? `✅ ${novos} registro(s) novo(s) adicionado(s)` : "✅ Já estava tudo atualizado — nenhum registro novo");
+    toast((calibAtualizada ? "🎯 Calibração atualizada · " : "") + (novos ? `✅ ${novos} registro(s) novo(s) adicionado(s)` : "✅ Nenhum registro novo"));
   };
   reader.readAsText(file);
   e.target.value = "";
