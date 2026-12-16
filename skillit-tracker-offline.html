@@ -872,6 +872,8 @@ canvas.chart{width:100%; height:180px;}
     </div>
     <div style="font-size:11px; font-weight:800; letter-spacing:.5px; color:var(--text-soft); margin:4px 0 6px;">COMPONENTES <span style="font-weight:600; letter-spacing:0;">(pode marcar mais de um)</span></div>
     <div class="chip-group" id="chipHeatComp" style="margin-bottom:6px;"></div>
+    <div style="font-size:11px; font-weight:800; letter-spacing:.5px; color:var(--text-soft); margin:4px 0 6px;">LADO <span style="font-weight:600; letter-spacing:0;">(pode marcar mais de um)</span></div>
+    <div class="chip-group" id="chipHeatLado" style="margin-bottom:6px;"></div>
     <p id="heatInfo" style="font-size:11px; color:var(--text-soft); margin-bottom:10px;"></p>
     <div class="heatmap-grid" id="heatmapGrid"></div>
     <div class="legend">
@@ -2841,7 +2843,50 @@ let heatDias = 1;
 let heatComps = new Set();
 try{ heatComps = new Set(JSON.parse(localStorage.getItem("skillit_heat_comps") || "[]")); }catch(e){}
 function salvarHeatComps(){ try{ localStorage.setItem("skillit_heat_comps", JSON.stringify([...heatComps])); }catch(e){} }
-function passaFiltroHeatComp(r){ return heatComps.size === 0 || heatComps.has(r.componente); }
+// Filtro de lados do Heat Map (vazio = Todos). Também fica salvo neste celular.
+let heatLados = new Set();
+try{ heatLados = new Set(JSON.parse(localStorage.getItem("skillit_heat_lados") || "[]")); }catch(e){}
+function salvarHeatLados(){ try{ localStorage.setItem("skillit_heat_lados", JSON.stringify([...heatLados])); }catch(e){} }
+function passaFiltroHeatComp(r){
+  if(heatComps.size && !heatComps.has(r.componente)) return false;
+  if(heatLados.size){
+    const lados = String(r.lado || "").split(",").map(x=>x.trim()).filter(Boolean);
+    if(!lados.some(l=>heatLados.has(l))) return false;
+  }
+  return true;
+}
+// Lados disponíveis = lados dos componentes marcados (ou de todos), sem repetir, na ordem do cadastro
+function ladosDisponiveisHeat(){
+  const out = [];
+  state.componentes.forEach(c=>{
+    if(heatComps.size && !heatComps.has(c.nome)) return;
+    (c.lados||[]).forEach(l=>{ if(!out.includes(l)) out.push(l); });
+  });
+  return out;
+}
+function renderChipsHeatLado(){
+  const box = document.getElementById("chipHeatLado");
+  if(!box) return;
+  const lados = ladosDisponiveisHeat();
+  let mudou = false;
+  [...heatLados].forEach(l=>{ if(!lados.includes(l)){ heatLados.delete(l); mudou = true; } });
+  if(mudou) salvarHeatLados();
+  box.innerHTML = `<button type="button" class="chip ${heatLados.size===0?'active':''}" data-lado="">Todos</button>` +
+    lados.map((l,i)=>`<button type="button" class="chip ${heatLados.has(l)?'active':''}" data-i="${i}">${esc(l)}</button>`).join("") +
+    (lados.length ? "" : `<span style="font-size:11px; color:var(--text-soft); align-self:center;">Os componentes marcados não têm lados cadastrados</span>`);
+}
+document.getElementById("chipHeatLado").addEventListener("click", (e)=>{
+  const chip = e.target.closest(".chip");
+  if(!chip) return;
+  if(chip.dataset.lado === ""){ heatLados.clear(); }
+  else{
+    const nome = ladosDisponiveisHeat()[Number(chip.dataset.i)];
+    if(!nome) return;
+    if(heatLados.has(nome)) heatLados.delete(nome); else heatLados.add(nome);
+  }
+  salvarHeatLados();
+  renderHeatmap();
+});
 function renderChipsHeatComp(){
   const box = document.getElementById("chipHeatComp");
   if(!box) return;
@@ -2887,10 +2932,11 @@ function renderHeatmap(){
   const campo = modo === "elefante" ? "elefante" : "skillit";
   const inicioHeat = dataLocalISO(new Date(Date.now() - (heatDias-1)*86400000));
   renderChipsHeatComp();
+  renderChipsHeatLado();
   const noPeriodo = state.retrabalhos.filter(r=>r.data >= inicioHeat && passaFiltroHeatComp(r));
   const porItem = contarPor(campo, noPeriodo);
   const info = document.getElementById("heatInfo");
-  const txtComp = heatComps.size ? ` Componentes: ${[...heatComps].join(", ")}.` : "";
+  const txtComp = (heatComps.size ? ` Componentes: ${[...heatComps].join(", ")}.` : "") + (heatLados.size ? ` Lado: ${[...heatLados].join(", ")}.` : "");
   if(info) info.textContent = (heatDias === 1
     ? `Retrabalhos de hoje. Vermelho = atingiu o limite de ${state.limiteAlerta}/dia.`
     : `Total dos últimos ${heatDias} dias. A cor usa a média por dia comparada ao limite de ${state.limiteAlerta}/dia.`) + txtComp;
@@ -2919,7 +2965,7 @@ function abrirDetalheItem(valor, campo, inicioISO){
   const registros = state.retrabalhos.filter(r=>r[campo]===valor && (!inicioISO || r.data >= inicioISO) && passaFiltroHeatComp(r));
   const rotulo = campo === "elefante" ? "Elefante" : "Skillit";
   ultimoDetalheSkillit = null;
-  const sufComp = heatComps.size ? ` · ${[...heatComps].join(", ")}` : "";
+  const sufComp = (heatComps.size ? ` · ${[...heatComps].join(", ")}` : "") + (heatLados.size ? ` · Lado ${[...heatLados].join(", ")}` : "");
   document.getElementById("modalSkillitTitle").textContent = `${rotulo} ${valor} — ${heatDias===1 ? "hoje" : "últimos "+heatDias+" dias"}${sufComp}`;
   const porComp = contarPor("componente", registros);
   const porLado = contarPor("lado", registros);
