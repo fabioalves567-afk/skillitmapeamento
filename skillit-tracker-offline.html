@@ -2325,7 +2325,7 @@ function renderDashboard(){
     const key = r.data ? r.data.slice(5) : null;
     if(key && key in porDia) porDia[key]++;
   });
-  drawBarChart("chartDia", porDia);
+  drawBarChart("chartDia", porDia, null, { emPe:true, manterOrdem:true });
 
   renderTop10("top10Skillit", porSkillit, "Skillit ");
   renderTop10("top10Elefante", porElefante, "Elefante ");
@@ -2743,87 +2743,141 @@ function renderTop10(elId, map, prefix){
 }
 
 /* Gráfico de barras simples via canvas — sem bibliotecas externas */
-function drawBarChart(canvasId, dataMap, onBarClick){
+function drawBarChart(canvasId, dataMap, onBarClick, opts){
+  opts = opts || {};
   const canvas = document.getElementById(canvasId);
   if(!canvas) return;
   const ctx = canvas.getContext("2d");
   const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = 180;
-  canvas.width = w*dpr; canvas.height = h*dpr;
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.clearRect(0,0,w,h);
-
+  const w = canvas.clientWidth;
+  if(!w) return; // aba escondida — desenha quando abrir
+  const corTexto = getComputedStyle(document.body).getPropertyValue('--text');
+  const corSoft = getComputedStyle(document.body).getPropertyValue('--text-soft');
+  const colors = ["#0040c1","#00c853","#ffd600","#ff6d00","#d50000","#001e50"];
   let entries = Object.entries(dataMap);
-  const larguraMin = 12; // barra 6px + espaço 6px
-  const maxBarras = Math.max(1, Math.floor((w - 52) / larguraMin));
-  let aviso = "";
-  if(entries.length > maxBarras){
-    // muitos itens (ex.: 200+ Elefantes no mês): mostra só os de maior quantidade
-    const total = entries.length;
-    const cabemComRotulo = Math.max(1, Math.floor((w - 52) / 28)); // ~28px por barra pra o número caber embaixo
-    entries = entries.sort((a,b)=>b[1]-a[1]).slice(0, Math.min(cabemComRotulo, 15));
-    aviso = `Top ${entries.length} de ${total}`;
-  }
+
+  const prepara = (h)=>{
+    canvas.style.height = h + "px";
+    canvas.width = w*dpr; canvas.height = h*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,w,h);
+  };
   if(entries.length===0){
-    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-soft');
-    ctx.font = "12px Segoe UI";
-    ctx.fillText("Sem dados", 10, h/2);
-    canvas.style.cursor = "default";
-    canvas.onclick = null;
+    prepara(180);
+    ctx.fillStyle = corSoft; ctx.font = "12px Segoe UI"; ctx.textAlign = "left";
+    ctx.fillText("Sem dados", 10, 90);
+    canvas.style.cursor = "default"; canvas.onclick = null;
     return;
   }
-  const max = Math.max(...entries.map(e=>e[1]), 1);
-  const padding = 26;
-  const barGap = 6;
-  const barW = Math.max((w - padding*2) / entries.length - barGap, 6);
-  const colors = ["#0040c1","#00c853","#ffd600","#ff6d00","#d50000","#001e50"];
-  const barras = []; // geometria de cada barra, usada pra detectar o clique
 
+  // Decide o formato: barras em pé só quando TODOS os nomes cabem embaixo da barra.
+  // Nomes longos (lados, defeitos, componentes) → barras deitadas, com o nome inteiro à esquerda.
+  ctx.font = "12px Segoe UI";
+  const padding = 26, barGap = 6;
+  const larguraNome = Math.max(...entries.map(([l])=>ctx.measureText(String(l)).width));
+  const colunaEmPe = (w - padding*2) / Math.min(entries.length, 15);
+  const deitado = !opts.emPe && larguraNome > colunaEmPe - 4;
+
+  let aviso = "";
+  const barras = [];
+
+  if(deitado){
+    const total = entries.length;
+    if(!opts.manterOrdem) entries = entries.sort((a,b)=>b[1]-a[1]);
+    if(entries.length > 15){ entries = entries.slice(0,15); aviso = `Top 15 de ${total}`; }
+    const linhaH = 30, topo = aviso ? 18 : 6;
+    const h = topo + entries.length*linhaH + 6;
+    prepara(h);
+    const max = Math.max(...entries.map(e=>e[1]), 1);
+    const colNome = Math.min(Math.ceil(larguraNome) + 14, Math.floor(w*0.55));
+    const espacoNumero = 34;
+    const larguraBarraMax = w - colNome - espacoNumero;
+    const corta = (txt)=>{
+      txt = String(txt);
+      if(ctx.measureText(txt).width <= colNome - 10) return txt;
+      while(txt.length > 1 && ctx.measureText(txt + "…").width > colNome - 10) txt = txt.slice(0,-1);
+      return txt + "…";
+    };
+    entries.forEach(([label,val], i)=>{
+      const y = topo + i*linhaH;
+      const bw = Math.max(3, (val/max) * larguraBarraMax);
+      // nome
+      ctx.font = "12px Segoe UI"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.fillStyle = corTexto;
+      ctx.fillText(corta(label), colNome - 8, y + linhaH/2);
+      // barra
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(colNome, y+6, bw, linhaH-12, 4) : ctx.rect(colNome, y+6, bw, linhaH-12);
+      ctx.fill();
+      // valor
+      ctx.font = "bold 12px Segoe UI"; ctx.textAlign = "left"; ctx.fillStyle = corTexto;
+      ctx.fillText(val, colNome + bw + 6, y + linhaH/2);
+      barras.push({ y, altura: linhaH, label });
+    });
+    ctx.textBaseline = "alphabetic";
+    if(aviso){ ctx.textAlign = "right"; ctx.fillStyle = corSoft; ctx.font = "bold 10px Segoe UI"; ctx.fillText(aviso, w-4, 11); ctx.textAlign = "left"; }
+    if(onBarClick){
+      canvas.style.cursor = "pointer";
+      canvas.onclick = (evt)=>{
+        const rect = canvas.getBoundingClientRect();
+        const cy = ((evt.touches ? evt.touches[0].clientY : evt.clientY) - rect.top) * (h / rect.height);
+        const barra = barras.find(b => cy >= b.y && cy < b.y + b.altura) || null;
+        if(barra) onBarClick(barra.label);
+      };
+    }else{ canvas.style.cursor = "default"; canvas.onclick = null; }
+    return;
+  }
+
+  // ----- barras em pé (nomes curtos: Skillit, Elefante, dias) -----
+  const h = 180;
+  prepara(h);
+  const larguraMin = 12;
+  const maxBarras = Math.max(1, Math.floor((w - 52) / larguraMin));
+  if(entries.length > maxBarras){
+    const total = entries.length;
+    if(opts.manterOrdem){
+      entries = entries.slice(-maxBarras);           // ex.: dias → mantém a ordem e mostra os mais recentes
+      aviso = `Últimos ${entries.length}`;
+    }else{
+      const cabemComRotulo = Math.max(1, Math.floor((w - 52) / 28));
+      entries = entries.sort((a,b)=>b[1]-a[1]).slice(0, Math.min(cabemComRotulo, 15));
+      aviso = `Top ${entries.length} de ${total}`;
+    }
+  }
+  const max = Math.max(...entries.map(e=>e[1]), 1);
+  const barW = Math.max((w - padding*2) / entries.length - barGap, 6);
+  ctx.font = "11px Segoe UI";
+  const largRot = Math.max(...entries.map(([l])=>ctx.measureText(String(l)).width));
+  const passoRot = Math.max(1, Math.ceil((largRot + 6) / (barW + barGap))); // mostra 1 nome a cada N barras se não couber
   entries.forEach(([label,val], i)=>{
     const x = padding + i*(barW+barGap);
-    const barH = (val/max) * (h - 40);
+    const barH = (val/max) * (h - 44);
     const y = h - 24 - barH;
     ctx.fillStyle = colors[i % colors.length];
     ctx.beginPath();
     ctx.roundRect ? ctx.roundRect(x,y,barW,barH,3) : ctx.rect(x,y,barW,barH);
     ctx.fill();
-    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text');
-    ctx.font = "10px Segoe UI";
-    ctx.textAlign = "center";
+    ctx.fillStyle = corTexto; ctx.font = "bold 11px Segoe UI"; ctx.textAlign = "center";
     ctx.fillText(val, x+barW/2, y-4);
-    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-soft');
-    const lbl = String(label).length>7 ? String(label).slice(0,6)+"…" : label;
-    ctx.fillText(lbl, x+barW/2, h-8);
+    ctx.fillStyle = corSoft; ctx.font = "11px Segoe UI";
+    if(i % passoRot === 0) ctx.fillText(label, x+barW/2, h-8);
     barras.push({ x, largura: barW, label });
   });
-  if(aviso){
-    ctx.textAlign = "right";
-    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--text-soft');
-    ctx.font = "bold 10px Segoe UI";
-    ctx.fillText(aviso, w-4, 10);
-    ctx.textAlign = "left";
-  }
-
+  if(aviso){ ctx.textAlign = "right"; ctx.fillStyle = corSoft; ctx.font = "bold 10px Segoe UI"; ctx.fillText(aviso, w-4, 10); ctx.textAlign = "left"; }
   if(onBarClick){
     canvas.style.cursor = "pointer";
     const larguraColuna = barW + barGap;
-    const handler = (evt)=>{
+    canvas.onclick = (evt)=>{
       const rect = canvas.getBoundingClientRect();
-      const escala = w / rect.width;
       const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
-      const clickX = (clientX - rect.left) * escala;
-      // usa a coluna inteira (barra + metade do espaço de cada lado) como área de toque,
-      // bem mais fácil de acertar no celular do que só a barrinha estreita
+      const clickX = (clientX - rect.left) * (w / rect.width);
       let indice = Math.floor((clickX - (padding - barGap/2)) / larguraColuna);
       indice = Math.max(0, Math.min(indice, barras.length - 1));
       const barra = barras[indice];
       if(barra) onBarClick(barra.label);
     };
-    canvas.onclick = handler;
-  }else{
-    canvas.style.cursor = "default";
-    canvas.onclick = null;
-  }
+  }else{ canvas.style.cursor = "default"; canvas.onclick = null; }
 }
 
 /* =========================================================
