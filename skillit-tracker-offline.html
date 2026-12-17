@@ -882,6 +882,9 @@ canvas.chart{width:100%; height:180px;}
       <span><i class="dot" style="background:var(--orange)"></i> 60% do limite ou mais</span>
       <span><i class="dot" style="background:var(--red)"></i> Atingiu o limite/dia</span>
     </div>
+    <button class="btn btn-primary" id="btnPdfHeat" style="margin-top:14px;">📄 Baixar PDF do Heat Map</button>
+    <button class="btn btn-send" id="btnPdfHeatWhats">📲 Enviar PDF por WhatsApp</button>
+    <p style="font-size:11px; color:var(--text-soft); margin-top:6px;">O PDF usa os filtros selecionados acima (Skillit/Elefante, período, componentes e lado).</p>
   </div>
 </section>
 
@@ -3474,6 +3477,239 @@ function montarRelatorioPDF(){
   const nomeArquivo = `skillit_tracker_relatorio_${periodoPdfSelecionado}_${nowParts().dataISO}.pdf`;
   return { doc, nomeArquivo };
 }
+
+/* =========================================================
+   PDF DETALHADO DO HEAT MAP — usa exatamente os filtros da tela
+   ========================================================= */
+function dadosHeatAtual(){
+  const modo = state.heatmapModo === "elefante" ? "elefante" : "skillit";
+  const campo = modo;
+  const rotulo = modo === "elefante" ? "Elefante" : "Skillit";
+  const sequencia = [...(modo === "elefante" ? state.elefantes : state.skillits)].sort((a,b)=>a.posicao-b.posicao);
+  const inicioISO = dataLocalISO(new Date(Date.now() - (heatDias-1)*86400000));
+  const fimISO = nowParts().dataISO;
+  const registros = state.retrabalhos.filter(r=>r.data >= inicioISO && passaFiltroHeatComp(r));
+  const porItem = contarPor(campo, registros);
+  return { modo, campo, rotulo, sequencia, inicioISO, fimISO, registros, porItem };
+}
+function classeHeat(count){
+  const porDia = count / heatDias;
+  if(porDia >= state.limiteAlerta) return { cor:"#d50000", txt:"#ffffff", nome:"Crítico" };
+  if(porDia >= state.limiteAlerta*0.6) return { cor:"#ff6d00", txt:"#ffffff", nome:"Atenção" };
+  if(count > 0) return { cor:"#ffd600", txt:"#1a1a2e", nome:"Baixo" };
+  return { cor:"#00c853", txt:"#ffffff", nome:"Sem ocorr." };
+}
+function maisFrequente(regs, campo){
+  const m = contarPor(campo, regs);
+  const top = Object.entries(m).sort((a,b)=>b[1]-a[1])[0];
+  return top ? `${top[0]} (${top[1]})` : "—";
+}
+function cortaTexto(ctx, txt, larg){
+  txt = String(txt ?? "—");
+  if(ctx.measureText(txt).width <= larg) return txt;
+  while(txt.length > 1 && ctx.measureText(txt + "…").width > larg) txt = txt.slice(0,-1);
+  return txt + "…";
+}
+// tabela com largura por coluna e corte de texto (não invade a coluna vizinha)
+function tabelaPdfCols(ctx, x, y, w, titulo, cols, linhas, corLinha){
+  if(titulo){ ctx.fillStyle = "#1a1a2e"; ctx.font = "bold 14px Segoe UI, sans-serif"; ctx.textAlign = "left"; ctx.fillText(titulo, x, y); y += 14; }
+  const rowH = 24;
+  const soma = cols.reduce((a,c)=>a+c.p,0);
+  const larg = cols.map(c=>w*c.p/soma);
+  ctx.fillStyle = "#0040c1"; roundRectPath(ctx, x, y, w, rowH, 6); ctx.fill();
+  ctx.fillStyle = "#ffffff"; ctx.font = "bold 10.5px Segoe UI, sans-serif"; ctx.textAlign = "left";
+  let cx = x; cols.forEach((c,i)=>{ ctx.fillText(cortaTexto(ctx, c.t, larg[i]-12), cx+8, y+16); cx += larg[i]; });
+  y += rowH;
+  linhas.forEach((linha, idx)=>{
+    ctx.fillStyle = idx % 2 === 0 ? "#ffffff" : "#f2f4f8"; ctx.fillRect(x, y, w, rowH);
+    let cx2 = x;
+    linha.forEach((val,i)=>{
+      const cor = corLinha && corLinha(idx, i);
+      if(cor){ ctx.fillStyle = cor.cor; roundRectPath(ctx, cx2+4, y+4, larg[i]-8, rowH-8, 4); ctx.fill(); ctx.fillStyle = cor.txt; ctx.font = "bold 10.5px Segoe UI, sans-serif"; }
+      else{ ctx.fillStyle = "#1a1a2e"; ctx.font = (i===0 ? "bold " : "") + "11px Segoe UI, sans-serif"; }
+      ctx.fillText(cortaTexto(ctx, val, larg[i]-14), cx2+8, y+16);
+      cx2 += larg[i];
+    });
+    y += rowH;
+  });
+  return y;
+}
+// barras deitadas no PDF (nome inteiro à esquerda)
+function barrasDeitadasPdf(ctx, x, y, w, titulo, dataMap, cor, maxItens){
+  ctx.fillStyle = "#1a1a2e"; ctx.font = "bold 14px Segoe UI, sans-serif"; ctx.textAlign = "left";
+  ctx.fillText(titulo, x, y); y += 10;
+  const entries = Object.entries(dataMap).sort((a,b)=>b[1]-a[1]).slice(0, maxItens||10);
+  const linhaH = 24;
+  const h = Math.max(1, entries.length) * linhaH + 16;
+  ctx.fillStyle = "#ffffff"; roundRectPath(ctx, x, y, w, h, 10); ctx.fill();
+  if(!entries.length){ ctx.fillStyle = "#94a0bd"; ctx.font = "12px Segoe UI, sans-serif"; ctx.fillText("Sem dados", x+14, y+26); return y + h; }
+  const total = entries.reduce((a,e)=>a+e[1],0) || 1;
+  const max = Math.max(...entries.map(e=>e[1]),1);
+  const colNome = Math.min(w*0.42, 170);
+  const areaBarra = w - colNome - 80;
+  entries.forEach(([nome,v],i)=>{
+    const yy = y + 8 + i*linhaH;
+    ctx.font = "11px Segoe UI, sans-serif"; ctx.fillStyle = "#1a1a2e"; ctx.textAlign = "right";
+    ctx.fillText(cortaTexto(ctx, nome, colNome-16), x + colNome - 8, yy + 16);
+    const bw = Math.max(3, v/max*areaBarra);
+    ctx.fillStyle = cor; roundRectPath(ctx, x + colNome, yy + 5, bw, linhaH - 10, 3); ctx.fill();
+    ctx.textAlign = "left"; ctx.font = "bold 11px Segoe UI, sans-serif"; ctx.fillStyle = "#1a1a2e";
+    ctx.fillText(`${v}  (${(v/total*100).toFixed(0)}%)`, x + colNome + bw + 6, yy + 16);
+  });
+  return y + h;
+}
+
+function montarPdfHeat(){
+  if(typeof jspdf === "undefined"){ toast("Biblioteca de PDF não carregou"); return null; }
+  const { jsPDF } = jspdf;
+  const d = dadosHeatAtual();
+  const doc = new jsPDF({ unit:"px", format:[794,1123], hotfixes:["px_scaling"] });
+  const paginas = [];
+  const periodoTxt = heatDias === 1 ? `Hoje (${nowParts().dataBR})` : `Últimos ${heatDias} dias (${d.inicioISO.split("-").reverse().join("/")} a ${nowParts().dataBR})`;
+  const filtroTxt = `Componentes: ${heatComps.size ? [...heatComps].join(", ") : "Todos"}  ·  Lado: ${heatLados.size ? [...heatLados].join(", ") : "Todos"}`;
+  const sub = `${periodoTxt}  ·  Gerado em ${nowParts().dataBR} às ${nowParts().hora}`;
+  const nova = (titulo, rodape)=>{ const pg = criarCanvasPagina(); desenharCabecalhoPdf(pg.ctx, pg.W, titulo, sub); paginas.push({ pg, rodape }); return pg; };
+
+  // ---------- PÁGINA 1: indicadores + mapa ----------
+  let pg = nova(`Heat Map — ${d.rotulo}s`, "Mapa de Calor");
+  let ctx = pg.ctx, y = 140;
+  ctx.fillStyle = "#1a1a2e"; ctx.font = "bold 12px Segoe UI, sans-serif"; ctx.textAlign = "left";
+  wrapText(ctx, "Filtros — " + filtroTxt, 36, y, 722, 16); y += 18;
+  const comOcorr = d.sequencia.filter(s=>(d.porItem[s[d.campo]]||0) > 0).length;
+  const top = Object.entries(d.porItem).sort((a,b)=>b[1]-a[1])[0];
+  const criticos = d.sequencia.filter(s=>classeHeat(d.porItem[s[d.campo]]||0).nome === "Crítico").length;
+  y += 8;
+  const kw = 170, kg = 14;
+  desenharKpiCard(ctx, 36, y, kw, 86, "RETRABALHOS NO FILTRO", d.registros.length, "#0040c1", 30);
+  desenharKpiCard(ctx, 36+(kw+kg), y, kw, 86, `${d.rotulo.toUpperCase()}S COM OCORRÊNCIA`, `${comOcorr} de ${d.sequencia.length}`, "#ff6d00", 22);
+  desenharKpiCard(ctx, 36+(kw+kg)*2, y, kw, 86, `${d.rotulo.toUpperCase()} MAIS CRÍTICA`, top ? `${top[0]} (${top[1]})` : "—", "#d50000", 22);
+  desenharKpiCard(ctx, 36+(kw+kg)*3, y, kw, 86, `ATINGIRAM O LIMITE (${state.limiteAlerta}/dia)`, criticos, "#d50000", 30);
+  y += 108;
+
+  // grade do mapa (pagina sozinha se não couber — 301 Elefantes)
+  const colsGrade = d.modo === "elefante" ? 15 : 10;
+  const gap = 6, cw = (722 - gap*(colsGrade-1)) / colsGrade, ch = d.modo === "elefante" ? 38 : 58;
+  const desenharTituloMapa = (yy)=>{ ctx.fillStyle = "#1a1a2e"; ctx.font = "bold 14px Segoe UI, sans-serif"; ctx.textAlign = "left"; ctx.fillText(`Mapa de calor — ${d.rotulo}s em ordem de posição na linha`, 36, yy); return yy + 12; };
+  y = desenharTituloMapa(y);
+  d.sequencia.forEach((s,i)=>{
+    const col = i % colsGrade;
+    if(col === 0 && i > 0) y += ch + gap;
+    if(col === 0 && y + ch > pg.H - 90){
+      pg = nova(`Heat Map — ${d.rotulo}s (continuação)`, "Mapa de Calor"); ctx = pg.ctx; y = desenharTituloMapa(150);
+    }
+    const v = d.porItem[s[d.campo]] || 0;
+    const c = classeHeat(v);
+    const x = 36 + col*(cw+gap);
+    ctx.fillStyle = c.cor; roundRectPath(ctx, x, y, cw, ch, 8); ctx.fill();
+    ctx.fillStyle = c.txt; ctx.textAlign = "center";
+    ctx.font = `bold ${d.modo==="elefante"?12:17}px Segoe UI, sans-serif`;
+    ctx.fillText(s[d.campo], x+cw/2, y + (d.modo==="elefante"?16:25));
+    ctx.font = `${d.modo==="elefante"?11:14}px Segoe UI, sans-serif`;
+    ctx.fillText(v, x+cw/2, y + (d.modo==="elefante"?31:45));
+  });
+  y += ch + 22;
+  // legenda
+  const leg = [["#00c853","Sem ocorrência"],["#ffd600","Abaixo de 60% do limite"],["#ff6d00","60% do limite ou mais"],["#d50000",`Atingiu o limite (${state.limiteAlerta}/dia${heatDias>1?" na média":""})`]];
+  let lx = 36; ctx.textAlign = "left"; ctx.font = "11px Segoe UI, sans-serif";
+  leg.forEach(([cor,t])=>{ ctx.fillStyle = cor; ctx.beginPath(); ctx.arc(lx+6, y-4, 6, 0, Math.PI*2); ctx.fill(); ctx.fillStyle = "#1a1a2e"; ctx.fillText(t, lx+16, y); lx += ctx.measureText(t).width + 36; });
+  y += 40;
+  const top10 = {};
+  Object.entries(d.porItem).sort((a,b)=>b[1]-a[1]).slice(0,10).forEach(([k,v])=>{ top10[`${d.rotulo} ${k}`] = v; });
+  if(y + 10*24 + 40 < pg.H - 60){
+    y = barrasDeitadasPdf(ctx, 36, y, 722, `Top 10 ${d.rotulo}s mais críticas`, top10, "#d50000", 10);
+  }
+
+  // ---------- RANKING ----------
+  const rankingTodo = Object.entries(d.porItem).filter(([k])=>d.sequencia.some(s=>String(s[d.campo])===k)).sort((a,b)=>b[1]-a[1]);
+  const LIM_RANK = 50;
+  const ranking = rankingTodo.slice(0, LIM_RANK);
+  const totalReg = d.registros.length || 1;
+  const linhasRank = ranking.map(([item,q],i)=>{
+    const regs = d.registros.filter(r=>r[d.campo]===item);
+    return [`${i+1}º`, `${d.rotulo} ${item}`, q, `${(q/totalReg*100).toFixed(1)}%`, (q/heatDias).toFixed(heatDias>1?1:0), classeHeat(q).nome, maisFrequente(regs,"componente"), maisFrequente(regs,"lado"), maisFrequente(regs,"defeito")];
+  });
+  const colsRank = [{t:"#",p:6},{t:d.rotulo,p:10},{t:"Qtde",p:6},{t:"%",p:7},{t:"Méd./dia",p:8},{t:"Status",p:10},{t:"Componente principal",p:19},{t:"Lado principal",p:16},{t:"Defeito principal",p:18}];
+  const porPagRank = Math.floor((1123 - 150 - 70) / 24) - 1;
+  const fatias = linhasRank.length ? [] : [[]];
+  for(let i=0;i<linhasRank.length;i+=porPagRank) fatias.push(linhasRank.slice(i,i+porPagRank));
+  fatias.forEach((fatia,fi)=>{
+    const p = nova(`Ranking de ${d.rotulo}s${fi?" (continuação)":""}`, `Ranking de ${d.rotulo}s`);
+    const linhas = fatia.length ? fatia : [["—","Sem ocorrências no filtro","","","","","","",""]];
+    const titRank = rankingTodo.length > LIM_RANK ? `Top ${LIM_RANK} de ${rankingTodo.length} ${d.rotulo}s com ocorrência — do mais crítico para o menos` : `${d.rotulo}s com ocorrência — do mais crítico para o menos`;
+    tabelaPdfCols(p.ctx, 36, 150, 722, fi ? "" : titRank, colsRank, linhas,
+      (idx,i)=> (i===5 && fatia.length) ? classeHeat(fatia[idx][2]) : null);
+  });
+
+  // ---------- DISTRIBUIÇÃO ----------
+  const pd = nova("Distribuição dos retrabalhos no filtro", "Distribuição");
+  let yd = 150;
+  yd = barrasDeitadasPdf(pd.ctx, 36, yd, 353, "Por Componente", contarPor("componente", d.registros), "#0040c1", 10);
+  let yd2 = barrasDeitadasPdf(pd.ctx, 405, 150, 353, "Por Lado", contarPor("lado", d.registros), "#ff6d00", 10);
+  yd = Math.max(yd, yd2) + 34;
+  const yd3 = barrasDeitadasPdf(pd.ctx, 36, yd, 353, "Por Tipo de Defeito", contarPor("defeito", d.registros), "#d50000", 10);
+  const yd4 = barrasDeitadasPdf(pd.ctx, 405, yd, 353, "Por Turno", contarPor("turno", d.registros), "#001e50", 5);
+  yd = Math.max(yd3, yd4) + 34;
+  if(heatDias > 1 && yd < 1123 - 200){
+    const porDia = {};
+    for(let i=heatDias-1;i>=0;i--){ const dd = dataLocalISO(new Date(Date.now()-i*86400000)); porDia[dd.slice(8,10)+"/"+dd.slice(5,7)] = 0; }
+    d.registros.forEach(r=>{ const k = r.data.slice(8,10)+"/"+r.data.slice(5,7); if(k in porDia) porDia[k]++; });
+    pd.ctx.fillStyle = "#1a1a2e"; pd.ctx.font = "bold 14px Segoe UI, sans-serif"; pd.ctx.textAlign = "left";
+    pd.ctx.fillText("Por dia", 36, yd); yd += 10;
+    const hh = Math.min(220, 1123 - 70 - yd);
+    pd.ctx.fillStyle = "#ffffff"; roundRectPath(pd.ctx, 36, yd, 722, hh, 10); pd.ctx.fill();
+    const ent = Object.entries(porDia); const mx = Math.max(...ent.map(e=>e[1]),1);
+    const bw = (722-40)/ent.length;
+    ent.forEach(([k,v],i)=>{
+      const bh = v/mx*(hh-50); const bx = 56 + i*bw;
+      pd.ctx.fillStyle = "#0040c1"; roundRectPath(pd.ctx, bx+2, yd+hh-28-bh, Math.max(bw-4,3), bh, 2); pd.ctx.fill();
+      pd.ctx.fillStyle = "#1a1a2e"; pd.ctx.textAlign = "center"; pd.ctx.font = "bold 10px Segoe UI, sans-serif";
+      if(v) pd.ctx.fillText(v, bx+bw/2, yd+hh-32-bh);
+      pd.ctx.font = "9.5px Segoe UI, sans-serif"; pd.ctx.fillStyle = "#5a6072";
+      if(ent.length <= 10 || i % Math.ceil(ent.length/10) === 0) pd.ctx.fillText(k, bx+bw/2, yd+hh-12);
+    });
+    pd.ctx.textAlign = "left";
+  }
+
+  // ---------- REGISTROS ----------
+  const LIM_REG = 300;
+  const regsOrd = [...d.registros].sort((a,b)=>(b.ts||0)-(a.ts||0));
+  const linhasReg = regsOrd.slice(0, LIM_REG).map(r=>[r.dataBR && r.dataBR !== "x" ? r.dataBR : r.data.split("-").reverse().join("/"), (r.hora||"").slice(0,5), r.opre, r.skillit, r.elefante || "—", r.componente || (r.foraDoElefante ? "Fora do Elefante" : "—"), r.lado || "—", r.defeito || "—", r.turno || "—"]);
+  const colsReg = [{t:"Data",p:10},{t:"Hora",p:6},{t:"OPRE",p:6},{t:"Skillit",p:6},{t:"Elef.",p:6},{t:"Componente",p:18},{t:"Lado",p:15},{t:"Defeito",p:19},{t:"Turno",p:9}];
+  const porPagReg = Math.floor((1123 - 150 - 70) / 24) - 1;
+  const fatReg = [];
+  for(let i=0;i<linhasReg.length;i+=porPagReg) fatReg.push(linhasReg.slice(i,i+porPagReg));
+  if(!fatReg.length) fatReg.push([]);
+  fatReg.forEach((fatia,fi)=>{
+    const p = nova(`Registros do filtro${fi?" (continuação)":""}`, "Registros");
+    const tit = regsOrd.length > LIM_REG ? `Últimos ${LIM_REG} de ${regsOrd.length} registros (lista completa no CSV)` : `${regsOrd.length} registro(s) — mais recentes primeiro`;
+    tabelaPdfCols(p.ctx, 36, 150, 722, fi ? "" : tit, colsReg, fatia.length ? fatia : [["—","","","","","Sem registros no filtro","","",""]]);
+  });
+
+  // rodapés + montagem em JPEG
+  paginas.forEach((item,i)=>{
+    const c = item.pg.ctx;
+    c.fillStyle = "#94a0bd"; c.font = "11px Segoe UI, sans-serif"; c.textAlign = "left";
+    c.fillText(`Página ${i+1} de ${paginas.length} — Heat Map · ${item.rodape}`, 36, item.pg.H-20);
+    if(i>0) doc.addPage([794,1123]);
+    doc.addImage(item.pg.canvas.toDataURL("image/jpeg", 0.8), "JPEG", 0, 0, 794, 1123);
+  });
+  const nomeArquivo = `skillit_tracker_heatmap_${d.modo}_${heatDias===1?"hoje":heatDias+"dias"}_${nowParts().dataISO}.pdf`;
+  return { doc, nomeArquivo };
+}
+document.getElementById("btnPdfHeat").addEventListener("click", ()=>{
+  const r = montarPdfHeat(); if(!r) return;
+  r.doc.save(r.nomeArquivo); toast("📄 PDF do Heat Map baixado");
+});
+document.getElementById("btnPdfHeatWhats").addEventListener("click", async ()=>{
+  const r = montarPdfHeat(); if(!r) return;
+  const file = new File([r.doc.output("blob")], r.nomeArquivo, {type:"application/pdf"});
+  let ok = false;
+  if(navigator.share){
+    try{ if(!navigator.canShare || navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:"VW Skillit Tracker — Heat Map"}); ok = true; } }
+    catch(err){ if(err.name === "AbortError") ok = true; }
+  }
+  if(!ok){ r.doc.save(r.nomeArquivo); toast("PDF baixado — anexe manualmente no WhatsApp"); window.open("https://wa.me/", "_blank"); }
+});
 
 document.getElementById("btnGerarPdf").addEventListener("click", ()=>{
   const resultado = montarRelatorioPDF();
