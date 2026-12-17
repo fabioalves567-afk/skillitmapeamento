@@ -962,9 +962,14 @@ canvas.chart{width:100%; height:180px;}
   </div>
 
   <div class="card">
-    <h2>🔄 Volta da Numeração de OPRE (001-999)</h2>
+    <h2>🔄 Volta da Numeração de OPRE</h2>
+    <label style="font-size:12px; font-weight:700; color:var(--text-soft);">Depois do 999, a numeração vai para:</label>
+    <div class="chip-group" id="chipFaixaOpre" style="margin:6px 0 10px;">
+      <button type="button" class="chip" data-min="1">001 (sem o 000)</button>
+      <button type="button" class="chip" data-min="0">000 (existe a OPRE 000)</button>
+    </div>
     <p style="font-size:11.5px; color:var(--text-soft); margin-bottom:6px;">
-      Como a OPRE volta pra 001 depois de 999, o app compara cada OPRE com a mais recente já registrada: queda grande (ex.: 998 → 002) = nova volta; queda pequena = carro registrado atrasado (não mexe na contagem). Quando não dá pra ter certeza, o app pergunta na hora de salvar. Use o botão abaixo só se a contagem errar.
+      Se isto estiver errado, a Skillit e o Elefante "andam" 1 posição a cada virada. Na dúvida, recalibre depois de uma virada: o app compara e diz qual é o certo. Quando a OPRE vira, o app compara cada OPRE com a mais recente já registrada: queda grande (ex.: 998 → 002) = nova volta; queda pequena = carro registrado atrasado (não mexe na contagem). Quando não dá pra ter certeza, o app pergunta na hora de salvar. Use o botão abaixo só se a contagem errar.
     </p>
     <p id="opreCicloInfo" style="font-size:12.5px; font-weight:600; color:var(--text);">—</p>
     <button class="btn btn-outline btn-sm" id="btnResetarCiclo" style="width:100%;">Resetar contagem de voltas</button>
@@ -1224,7 +1229,8 @@ function salvarPadrao(){
     elefantes: state.elefantes,
     componentes: state.componentes,
     defeitos: state.defeitos,
-    limiteAlerta: state.limiteAlerta
+    limiteAlerta: state.limiteAlerta,
+    opreMin: opreMin()
   };
   try{ localStorage.setItem(PADRAO_KEY, JSON.stringify(p)); return true; }
   catch(e){ console.error(e); return false; }
@@ -1242,10 +1248,12 @@ function aplicarCalibracaoPadrao(){
     if(cp.componentes) state.componentes = cp.componentes;
     if(cp.defeitos) state.defeitos = cp.defeitos;
     if(cp.limiteAlerta) state.limiteAlerta = cp.limiteAlerta;
+    if(cp.opreMin === 0 || cp.opreMin === 1) state.opreMin = cp.opreMin;
     return;
   }
   state.calibracao = Object.assign({}, CALIBRACAO_PADRAO.calibracao);
   state.opreCiclo = Object.assign({}, CALIBRACAO_PADRAO.opreCiclo);
+  state.opreMin = 1;
   state.skillits = CALIBRACAO_PADRAO.ordemSkillits.map((n,i)=>({posicao:i+1, skillit:n}));
 }
 
@@ -1316,7 +1324,8 @@ function cadastroEhFabrica(o){
     && Number(c.opre) === Number(f.opre) && String(c.skillit) === String(f.skillit) && String(c.elefante) === String(f.elefante)
     && JSON.stringify(seq) === JSON.stringify(CALIBRACAO_PADRAO.ordemSkillits)
     && (o.skillitsReserva||[]).length === 0
-    && (o.elefantes||[]).length === 301;
+    && (o.elefantes||[]).length === 301
+    && Number(o.opreMin ?? 1) === 1;
 }
 // Celulares que já tinham cadastro editado antes desta versão ganham uma data "antiga" (1),
 // pra valerem mais que um cadastro de fábrica e menos que qualquer edição nova.
@@ -1404,16 +1413,31 @@ function apagarRegistro(id){
    - Caso ambíguo (queda grande, ou último registro há várias horas)
      → o app PERGUNTA ao operador se a numeração virou.
    ========================================================= */
-const TAMANHO_CICLO_OPRE = 999;
+// A numeração pode ir de 001 a 999 (999 carros por volta) ou de 000 a 999 (1000 carros por volta).
+// state.opreMin = 1 (padrão) ou 0. Errar isso faz a sequência "andar" 1 posição a cada virada.
+function opreMin(){ return Number(state.opreMin) === 0 ? 0 : 1; }
+function cicloOpre(){ return 1000 - opreMin(); }
+function globalDe(volta, label){ return volta * cicloOpre() + (Number(label) - opreMin()) + 1; }
+function rotuloFaixaOpre(){ return opreMin() === 0 ? "000 a 999" : "001 a 999"; }
+function opreValida(n){ return n !== null && n >= opreMin() && n <= 999; }
 const LIMIAR_ATRASO = 150;      // queda até 150 OPREs = registro atrasado, sem perguntar
 const HORAS_AMBIGUO = 3;        // se o último registro foi há mais de 3 h, qualquer queda é ambígua → pergunta
 
-function voltaDoGlobal(g){ return Math.floor((g - 1) / TAMANHO_CICLO_OPRE); }
+function mudarFaixaOpre(novoMin){
+  novoMin = Number(novoMin) === 0 ? 0 : 1;
+  if(novoMin === opreMin()) return;
+  const c = state.calibracao;
+  let voltaCal = null;
+  if(c && c.opre !== null && c.opre !== undefined) voltaCal = voltaDoGlobal(Number(c.opre)); // volta na escala antiga
+  state.opreMin = novoMin;
+  if(voltaCal !== null && c.opreLabel !== undefined && c.opreLabel !== null) c.opre = globalDe(voltaCal, c.opreLabel);
+}
+function voltaDoGlobal(g){ return Math.floor((g - 1) / cicloOpre()); }
 
 function referenciaGlobal(){
   const c = state.opreCiclo || {};
   if(c.ultimaOpre === null || c.ultimaOpre === undefined) return null;
-  return (c.voltas || 0) * TAMANHO_CICLO_OPRE + Number(c.ultimaOpre);
+  return globalDe(c.voltas || 0, c.ultimaOpre);
 }
 
 // Analisa uma OPRE sem gravar nada.
@@ -1426,13 +1450,13 @@ function analisarOpre(opreNum){
   const ref = referenciaGlobal();
   if(ref === null){
     const v = (state.opreCiclo && state.opreCiclo.voltas) || 0;
-    return { global: v * TAMANHO_CICLO_OPRE + opreNum, tipo:"inicial", ambiguo:false, alternativa:null };
+    return { global: globalDe(v, opreNum), tipo:"inicial", ambiguo:false, alternativa:null };
   }
   const vRef = voltaDoGlobal(ref);
-  let F = vRef * TAMANHO_CICLO_OPRE + opreNum;
-  if(F < ref) F += TAMANHO_CICLO_OPRE;
+  let F = globalDe(vRef, opreNum);
+  if(F < ref) F += cicloOpre();
   const dF = F - ref;
-  const B = F - TAMANHO_CICLO_OPRE;
+  const B = F - cicloOpre();
   const dB = ref - B;
   const ultimoTs = state.opreCiclo.ultimoTs;
   const horas = ultimoTs ? (Date.now() - ultimoTs) / 3600000 : 0;
@@ -1688,9 +1712,9 @@ function updateSkillitPreview(){
   if(!info) return;
   const n = opreNumero(opre);
   let msg = "";
-  if(n !== null && n >= 1 && n <= TAMANHO_CICLO_OPRE){
+  if(opreValida(n)){
     const a = analisarOpre(n);
-    if(a.tipo === "novaVolta") msg = "🔄 Numeração virou (999→001) — cálculo já considera a nova volta.";
+    if(a.tipo === "novaVolta") msg = `🔄 Numeração virou (999→${opreMin()===0?"000":"001"}) — cálculo já considera a nova volta.`;
     else if(a.ambiguo) msg = `❓ Não dá pra saber se é carro novo (+${a.dF}) ou antigo atrasado (−${a.dB}) — ao salvar, o app vai perguntar.`;
     else if(a.tipo === "atrasado") msg = "↩️ OPRE anterior à última registrada — tratada como carro registrado atrasado.";
   }
@@ -1721,7 +1745,7 @@ document.getElementById("btnSalvarRetrabalho").addEventListener("click", ()=>{
     if(!selecionado.defeito){ toast("Selecione o defeito"); return; }
   }
   const opreNum = opreNumero(opre);
-  if(opreNum === null || opreNum < 1 || opreNum > TAMANHO_CICLO_OPRE){ toast("OPRE inválida (1 a 999)"); return; }
+  if(!opreValida(opreNum)){ toast(`OPRE inválida (${rotuloFaixaOpre()})`); return; }
   if(state.skillits.length===0){ toast("Cadastre a sequência de Skillits primeiro"); return; }
 
   const analise = analisarOpre(opreNum);
@@ -1911,10 +1935,11 @@ function renderSelectsCalibracao(){
   const ultimaOpre = state.opreCiclo ? state.opreCiclo.ultimaOpre : null;
   const infoVolta = document.getElementById("opreCicloInfo");
   if(infoVolta){
-    infoVolta.textContent = ultimaOpre !== null
+    infoVolta.textContent = (ultimaOpre !== null
       ? `Volta atual da numeração: ${volta + 1}ª (última OPRE vista: ${String(ultimaOpre).padStart(3,"0")})`
-      : "Ainda nenhuma OPRE registrada — a volta será detectada automaticamente.";
+      : "Ainda nenhuma OPRE registrada — a volta será detectada automaticamente.") + `  ·  Numeração: ${rotuloFaixaOpre()} (${cicloOpre()} carros por volta)`;
   }
+  document.querySelectorAll("#chipFaixaOpre .chip").forEach(ch=>ch.classList.toggle("active", Number(ch.dataset.min) === opreMin()));
 }
 
 document.getElementById("btnSalvarCalibracao").addEventListener("click", ()=>{
@@ -1926,12 +1951,81 @@ document.getElementById("btnSalvarCalibracao").addEventListener("click", ()=>{
   const itEl = state.elefantes.find(s=>Number(s.posicao)===posEl);
   if(!itSk || !itEl){ toast("Cadastre Skillits e Elefantes primeiro"); return; }
   const opreNum = opreNumero(opre);
-  if(opreNum === null || opreNum < 1 || opreNum > TAMANHO_CICLO_OPRE){ toast("OPRE inválida (1 a 999)"); return; }
+  if(!opreValida(opreNum)){ toast(`OPRE inválida (${rotuloFaixaOpre()})`); return; }
+
+  // DIAGNÓSTICO: compara o que o app calculava para esta OPRE com o que está na linha de verdade
+  const diag = diagnosticarCalibracao(opreNum, posSk, posEl);
+  if(diag.tipo === "faixa"){
+    const ok = confirm(diag.msg + "\n\nOK = corrigir a numeração para " + (diag.novoMin===0 ? "000 a 999" : "001 a 999") + "\nCancelar = só salvar a calibração");
+    if(ok){ mudarFaixaOpre(diag.novoMin); }
+  }else if(diag.msg){
+    alert(diag.msg);
+  }
+
   const { global } = calcularOpreGlobal(opreNum, true); // só avança a referência se for a OPRE mais recente
   state.calibracao = { opre: global, opreLabel: opreNum, skillit: String(itSk.skillit), elefante: String(itEl.elefante), posSkillit: posSk, posElefante: posEl };
   persistConfig();
-  toast("Calibração salva");
+  if(diag.tipo === "ok") toast("✅ Calibração conferida — o app já estava calculando certo");
+  else toast("Calibração salva");
 });
+
+document.getElementById("chipFaixaOpre").addEventListener("click", (e)=>{
+  const ch = e.target.closest(".chip"); if(!ch) return;
+  const novo = Number(ch.dataset.min);
+  if(novo === opreMin()) return;
+  if(!confirm(`Mudar a numeração da OPRE para ${novo===0?"000 a 999 (1000 carros por volta)":"001 a 999 (999 carros por volta)"}?\n\nA calibração atual é mantida; muda só a conta das próximas viradas.`)) return;
+  mudarFaixaOpre(novo);
+  persistConfig();
+  toast(`Numeração: ${rotuloFaixaOpre()}`);
+});
+
+// Descobre por que a sequência desalinhou, comparando a previsão do app com a Skillit/Elefante reais.
+// Assinaturas (w = viradas desde a calibração anterior):
+//  - numeração real tem 000 (1000 por volta) e o app usa 999 → real está w posições À FRENTE nas DUAS sequências
+//  - numeração real é 001-999 e o app usa 000 → real está w posições ATRÁS nas duas
+//  - o app deixou de contar m viradas → Skillit erra 1 posição por virada e Elefante erra ~96
+function diagnosticarCalibracao(opreNum, posSkReal, posElReal){
+  const c = state.calibracao;
+  if(!c || c.opre === null || c.opre === undefined) return { tipo:"nada", msg:"" };
+  const seqS = [...state.skillits].sort((a,b)=>a.posicao-b.posicao);
+  const seqE = [...state.elefantes].sort((a,b)=>a.posicao-b.posicao);
+  const nS = seqS.length, nE = seqE.length;
+  if(!nS || !nE) return { tipo:"nada", msg:"" };
+  const g = analisarOpre(opreNum).global;
+  const prevS = seqS.findIndex(s=>String(s.skillit)===String(skillitDoGlobal(g)));
+  const prevE = seqE.findIndex(s=>String(s.elefante)===String(elefanteDoGlobal(g)));
+  const realS = seqS.findIndex(s=>Number(s.posicao)===Number(posSkReal));
+  const realE = seqE.findIndex(s=>Number(s.posicao)===Number(posElReal));
+  if(prevS<0||prevE<0||realS<0||realE<0) return { tipo:"nada", msg:"" };
+  const dS = ((realS - prevS) % nS + nS) % nS;
+  const dE = ((realE - prevE) % nE + nE) % nE;
+  if(dS === 0 && dE === 0) return { tipo:"ok", msg:"" };
+  const mod = (x,n)=>((x % n) + n) % n;
+  const w = voltaDoGlobal(g) - voltaDoGlobal(Number(c.opre)); // viradas entre a calibração anterior e agora
+  const sk = `Skillit (app: ${seqS[prevS].skillit} · real: ${seqS[realS].skillit})`;
+  const el = `Elefante (app: ${seqE[prevE].elefante} · real: ${seqE[realE].elefante})`;
+  if(w >= 1 && opreMin() === 1 && dS === mod(w,nS) && dE === mod(w,nE)){
+    return { tipo:"faixa", novoMin:0, msg:
+      `🔎 DIAGNÓSTICO: desde a calibração anterior a numeração virou ${w} vez(es), e o app ficou exatamente ${w} carro(s) atrás nas DUAS sequências — ${sk}, ${el}.\n\n` +
+      `Isso acontece quando a numeração da OPRE TEM o número 000 (999 → 000 → 001), ou seja, 1000 carros por volta, e não 999.` };
+  }
+  if(w >= 1 && opreMin() === 0 && dS === mod(-w,nS) && dE === mod(-w,nE)){
+    return { tipo:"faixa", novoMin:1, msg:
+      `🔎 DIAGNÓSTICO: desde a calibração anterior a numeração virou ${w} vez(es), e o app ficou exatamente ${w} carro(s) à frente nas DUAS sequências — ${sk}, ${el}.\n\n` +
+      `Isso acontece quando a numeração da OPRE NÃO tem o 000 (999 → 001), ou seja, 999 carros por volta.` };
+  }
+  for(let m=-3;m<=3;m++){
+    if(!m) continue;
+    if(dS === mod(m*cicloOpre(),nS) && dE === mod(m*cicloOpre(),nE)){
+      return { tipo:"volta", msg:
+        `🔎 DIAGNÓSTICO: o app ${m>0?"deixou de contar":"contou a mais"} ${Math.abs(m)} virada(s) da numeração (999 → ${opreMin()===0?"000":"001"}) — ${sk}, ${el}.\n\n` +
+        `Costuma acontecer quando o celular fica muito tempo sem registrar, ou quando alguém responde errado a pergunta "é um carro NOVO?". A calibração que você está salvando corrige.` };
+    }
+  }
+  return { tipo:"outro", msg:
+    `🔎 A calibração anterior não batia com a linha — ${sk}, ${el}.\n\n` +
+    `A diferença não segue um padrão de virada (pode ser OPRE pulada, troca de Skillit/Elefante ou calibração anterior errada). A nova calibração corrige daqui pra frente.` };
+}
 
 function renderPadraoInfo(){
   const el = document.getElementById("padraoInfo");
@@ -3116,6 +3210,7 @@ function montarBackup(){
     calibracao: state.calibracao,
     opreCiclo: state.opreCiclo,
     cadastroEm: state.cadastroEm || null,
+    opreMin: opreMin(),
     retrabalhos: state.retrabalhos,
     padrao: getPadrao()
   };
@@ -3154,6 +3249,7 @@ function aplicarBackup(backup){
       if(backup.defeitos) state.defeitos = backup.defeitos;
       if(backup.limiteAlerta) state.limiteAlerta = backup.limiteAlerta;
       if(backup.calibracao) state.calibracao = backup.calibracao;
+      if(backup.opreMin === 0 || backup.opreMin === 1) state.opreMin = backup.opreMin;
       if(backup.opreCiclo) state.opreCiclo = backup.opreCiclo;
       if(backup.padrao){ try{ localStorage.setItem(PADRAO_KEY, JSON.stringify(backup.padrao)); }catch(e){} }
       if(Array.isArray(backup.retrabalhos)){
@@ -4144,6 +4240,7 @@ function configCalculoDifere(dados){
   const seq = arr => JSON.stringify((arr||[]).map(x=>[Number(x.posicao), String(x.skillit ?? x.elefante)]).sort((a,b)=>a[0]-b[0]));
   const a = dados.calibracao, b = state.calibracao || {};
   if(Number(a.opre) !== Number(b.opre)) return true;
+  if((dados.opreMin === 0 || dados.opreMin === 1) && dados.opreMin !== opreMin()) return true;
   if(String(a.skillit) !== String(b.skillit) || String(a.elefante) !== String(b.elefante)) return true;
   if(Array.isArray(dados.skillits) && seq(dados.skillits) !== seq(state.skillits)) return true;
   if(Array.isArray(dados.elefantes) && dados.elefantes.length !== state.elefantes.length) return true;
@@ -4169,6 +4266,8 @@ function resumoDiferencasCadastro(d){
     const c = d.calibracao;
     out.push(`Calibração: arquivo OPRE ${c.opreLabel ?? "?"} = Skillit ${c.skillit} / Elefante ${c.elefante} · este celular OPRE ${state.calibracao.opreLabel ?? "?"} = Skillit ${state.calibracao.skillit} / Elefante ${state.calibracao.elefante}`);
   }
+  if((d.opreMin === 0 || d.opreMin === 1) && d.opreMin !== opreMin())
+    out.push(`Numeração da OPRE: ${d.opreMin===0?"000 a 999":"001 a 999"} no arquivo · ${rotuloFaixaOpre()} neste celular`);
   if(d.limiteAlerta && Number(d.limiteAlerta) !== Number(state.limiteAlerta))
     out.push(`Limite de alerta: ${d.limiteAlerta} no arquivo · ${state.limiteAlerta} neste celular`);
   return out;
@@ -4224,6 +4323,7 @@ document.getElementById("inpAtualizarDados").addEventListener("change", (e)=>{
         if(Array.isArray(dados.defeitos)) state.defeitos = dados.defeitos;
         if(dados.limiteAlerta) state.limiteAlerta = dados.limiteAlerta;
         if(dados.calibracao) state.calibracao = dados.calibracao;
+        if(dados.opreMin === 0 || dados.opreMin === 1) state.opreMin = dados.opreMin;
         if(calibMudou && dados.opreCiclo) state.opreCiclo = dados.opreCiclo;
         if(dados.padrao){ try{ localStorage.setItem(PADRAO_KEY, JSON.stringify(dados.padrao)); }catch(e){} }
         state.cadastroEm = Number(dados.cadastroEm) || tsArq || Date.now();
@@ -4235,7 +4335,7 @@ document.getElementById("inpAtualizarDados").addEventListener("change", (e)=>{
     }
     // mesma calibração: se o outro celular já viu mais voltas da numeração, este acompanha
     if(!configCalculoDifere(dados) && dados.opreCiclo && dados.opreCiclo.ultimaOpre !== null && dados.opreCiclo.ultimaOpre !== undefined){
-      const gArq = (dados.opreCiclo.voltas||0) * TAMANHO_CICLO_OPRE + Number(dados.opreCiclo.ultimaOpre);
+      const gArq = globalDe(dados.opreCiclo.voltas||0, dados.opreCiclo.ultimaOpre);
       const gLoc = referenciaGlobal();
       if(gLoc === null || gArq > gLoc) state.opreCiclo = Object.assign({}, dados.opreCiclo);
     }
