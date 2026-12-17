@@ -1099,6 +1099,10 @@ canvas.chart{width:100%; height:180px;}
       <button class="close-x" data-close="modalSkillit">✕</button>
     </div>
     <button class="btn btn-send btn-sm" id="btnEnviarDetalheSkillitWhats" style="width:100%; margin-bottom:10px;">📲 Enviar este detalhe por WhatsApp</button>
+    <div style="display:flex; gap:8px; margin-bottom:10px;">
+      <button class="btn btn-primary btn-sm" id="btnPdfDetalheModal" style="flex:1;">📄 Baixar PDF</button>
+      <button class="btn btn-send btn-sm" id="btnPdfDetalheModalWhats" style="flex:1;">📲 PDF por WhatsApp</button>
+    </div>
     <div id="modalSkillitBody"></div>
   </div>
 </div>
@@ -2477,11 +2481,14 @@ function calcularPosicaoPorSkillit(registrosSkillit){
   return { porPosicao, totalOcorrencias };
 }
 
+let detalheModalAtual = null; // título + registros do detalhe aberto (usado pelo PDF do detalhe)
 let ultimoDetalheSkillit = null; // guarda o contexto do modal aberto, usado pelo botão de WhatsApp
 
 function abrirDetalheSkillitComRegistros(skillit, registros, label){
 
   document.getElementById("modalSkillitTitle").textContent = `Skillit ${skillit} — ${label}`;
+
+  detalheModalAtual = { titulo: document.getElementById("modalSkillitTitle").textContent, registros: [...registros] };
   const body = document.getElementById("modalSkillitBody");
 
   if(registros.length === 0){
@@ -2550,6 +2557,8 @@ function abrirDetalheFocoLadoGeral(posicao){
   const registros = filtrados.filter(r => registroTemLado(r, posicao));
 
   document.getElementById("modalSkillitTitle").textContent = `Posição ${posicao} — Todos os Skillits — ${label}`;
+
+  detalheModalAtual = { titulo: document.getElementById("modalSkillitTitle").textContent, registros: [...registros] };
   const body = document.getElementById("modalSkillitBody");
 
   if(registros.length === 0){
@@ -2605,6 +2614,8 @@ function abrirDetalheFocoPosicao(componente, posicao){
   const registros = filtrados.filter(r => r.componente === componente && registroTemLado(r, posicao));
 
   document.getElementById("modalSkillitTitle").textContent = `${componente} — Posição ${posicao} — ${label}`;
+
+  detalheModalAtual = { titulo: document.getElementById("modalSkillitTitle").textContent, registros: [...registros] };
   const body = document.getElementById("modalSkillitBody");
 
   if(registros.length === 0){
@@ -3024,6 +3035,7 @@ function abrirDetalheItem(valor, campo, inicioISO){
   ultimoDetalheSkillit = null;
   const sufComp = (heatComps.size ? ` · ${[...heatComps].join(", ")}` : "") + (heatLados.size ? ` · Lado ${[...heatLados].join(", ")}` : "");
   document.getElementById("modalSkillitTitle").textContent = `${rotulo} ${valor} — ${heatDias===1 ? "hoje" : "últimos "+heatDias+" dias"}${sufComp}`;
+  detalheModalAtual = { titulo: document.getElementById("modalSkillitTitle").textContent, registros: [...registros] };
   const porComp = contarPor("componente", registros);
   const porLado = contarPor("lado", registros);
   const porDefeito = contarPor("defeito", registros);
@@ -3748,6 +3760,101 @@ function montarPdfHeat(){
   const nomeArquivo = `skillit_tracker_heatmap_${d.modo}_${heatDias===1?"hoje":heatDias+"dias"}_${nowParts().dataISO}.pdf`;
   return { doc, nomeArquivo };
 }
+/* =========================================================
+   PDF DO DETALHE (modal) — o que está na tela, completo
+   ========================================================= */
+function montarPdfDetalhe(){
+  if(typeof jspdf === "undefined"){ toast("Biblioteca de PDF não carregou"); return null; }
+  if(!detalheModalAtual){ toast("Nenhum detalhe aberto"); return null; }
+  const { jsPDF } = jspdf;
+  const regs = [...detalheModalAtual.registros].sort((a,b)=>(b.ts||0)-(a.ts||0) || String(b.data+b.hora).localeCompare(String(a.data+a.hora)));
+  const n = nowParts();
+  const sub = `Gerado em ${n.dataBR} às ${n.hora}`;
+  const doc = new jsPDF({ unit:"px", format:[794,1123], hotfixes:["px_scaling"] });
+  const paginas = [];
+  const nova = (t)=>{ const pg = criarCanvasPagina(); desenharCabecalhoPdf(pg.ctx, pg.W, t, sub); paginas.push(pg); return pg; };
+  const LIM_Y = 1123 - 60;
+
+  let pg = nova(detalheModalAtual.titulo), ctx = pg.ctx, y = 144;
+  const porLado = contarPor("lado", regs), porComp = contarPor("componente", regs);
+  const top = m=>{ const e = Object.entries(m).sort((a,b)=>b[1]-a[1])[0]; return e ? e[0] : "—"; };
+  const ult = regs[0];
+  const kw = 170, kg = 14;
+  const kpiTop = (txt)=>{ ctx.font = "bold 13px Segoe UI, sans-serif"; return cortaTexto(ctx, txt, kw-24); };
+  desenharKpiCard(ctx, 36, y, kw, 86, "TOTAL DE RETRABALHOS", regs.length, "#0040c1", 30);
+  desenharKpiCard(ctx, 36+(kw+kg), y, kw, 86, "LADO MAIS AFETADO", kpiTop(top(porLado)), "#ff6d00", 13);
+  desenharKpiCard(ctx, 36+(kw+kg)*2, y, kw, 86, "COMPONENTE PRINCIPAL", kpiTop(top(porComp)), "#d50000", 13);
+  desenharKpiCard(ctx, 36+(kw+kg)*3, y, kw, 86, "ÚLTIMA OCORRÊNCIA", ult ? `${ult.dataBR} ${(ult.hora||"").slice(0,5)}` : "—", "#00c853", 15);
+  y += 116;
+
+  if(!regs.length){
+    ctx.fillStyle = "#94a0bd"; ctx.font = "14px Segoe UI, sans-serif"; ctx.textAlign = "left";
+    ctx.fillText("Nenhum retrabalho registrado neste detalhe.", 36, y);
+  }else{
+    const colW = 353;
+    const y1 = barrasDeitadasPdf(ctx, 36, y, colW, "Componentes afetados", porComp, "#0040c1", 8);
+    const y2 = barrasDeitadasPdf(ctx, 36+colW+16, y, colW, "Tipos de defeito", contarPor("defeito", regs), "#d50000", 8);
+    y = Math.max(y1, y2) + 30;
+    const y3 = barrasDeitadasPdf(ctx, 36, y, colW, "Lados / posições", porLado, "#ff6d00", 8);
+    const y4 = barrasDeitadasPdf(ctx, 36+colW+16, y, colW, "Turno", contarPor("turno", regs), "#001e50", 4);
+    y = Math.max(y3, y4) + 34;
+
+    const cols = [{t:"Data",p:12},{t:"Hora",p:7},{t:"OPRE",p:7},{t:"Skillit",p:7},{t:"Elefante",p:8},{t:"Componente",p:18},{t:"Lado",p:16},{t:"Defeito",p:15},{t:"Turno",p:10}];
+    const linha = r=>[r.dataBR || String(r.data||"").split("-").reverse().join("/"), (r.hora||"").slice(0,5), r.opre, r.skillit || "—", r.elefante || "—",
+                      r.componente || (r.foraDoElefante ? "Fora do Elefante" : "—"), r.lado || "—", r.defeito || "—", r.turno || "—"];
+    let titulo = `Todas as ocorrências (${regs.length})`;
+    let resto = regs.slice();
+    if(y + 24*3 > LIM_Y){ pg = nova(detalheModalAtual.titulo + " (continuação)"); ctx = pg.ctx; y = 150; }
+    while(resto.length){
+      const cabem = Math.max(1, Math.floor((LIM_Y - y - 14) / 24) - 1);
+      const fatia = resto.slice(0, cabem);
+      y = tabelaPdfCols(ctx, 36, y, 722, titulo, cols, fatia.map(linha));
+      resto = resto.slice(fatia.length);
+      if(resto.length){ pg = nova(detalheModalAtual.titulo + " (continuação)"); ctx = pg.ctx; y = 150; titulo = "Ocorrências (continuação)"; }
+    }
+    const comObs = regs.filter(r=>r.obs && String(r.obs).trim());
+    if(comObs.length){
+      y += 28;
+      if(y + 60 > LIM_Y){ pg = nova(detalheModalAtual.titulo + " (continuação)"); ctx = pg.ctx; y = 150; }
+      ctx.fillStyle = "#1a1a2e"; ctx.font = "bold 14px Segoe UI, sans-serif"; ctx.textAlign = "left";
+      ctx.fillText("Observações", 36, y); y += 20;
+      comObs.forEach(r=>{
+        if(y + 34 > LIM_Y){ pg = nova(detalheModalAtual.titulo + " (continuação)"); ctx = pg.ctx; y = 150; }
+        ctx.fillStyle = "#5a6072"; ctx.font = "bold 11px Segoe UI, sans-serif";
+        ctx.fillText(`OPRE ${r.opre} · ${r.dataBR||""} ${(r.hora||"").slice(0,5)}`, 36, y);
+        ctx.fillStyle = "#1a1a2e"; ctx.font = "11px Segoe UI, sans-serif";
+        y = wrapText(ctx, String(r.obs), 250, y, 508, 15);
+        y += 18;
+      });
+    }
+  }
+
+  paginas.forEach((p,i)=>{
+    const c = p.ctx;
+    c.fillStyle = "#94a0bd"; c.font = "11px Segoe UI, sans-serif"; c.textAlign = "left";
+    c.fillText(`Página ${i+1} de ${paginas.length} — ${detalheModalAtual.titulo}`, 36, p.H-20);
+    if(i>0) doc.addPage([794,1123]);
+    doc.addImage(p.canvas.toDataURL("image/jpeg", 0.82), "JPEG", 0, 0, 794, 1123);
+  });
+  const slug = detalheModalAtual.titulo.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,60);
+  return { doc, nomeArquivo: `detalhe_${slug}_${n.dataISO}.pdf` };
+}
+async function compartilharPdfDetalhe(){
+  const r = montarPdfDetalhe(); if(!r) return;
+  const file = new File([r.doc.output("blob")], r.nomeArquivo, {type:"application/pdf"});
+  let ok = false;
+  if(navigator.share){
+    try{ if(!navigator.canShare || navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:"VW Skillit Tracker — " + detalheModalAtual.titulo}); ok = true; } }
+    catch(err){ if(err.name === "AbortError") ok = true; }
+  }
+  if(!ok){ r.doc.save(r.nomeArquivo); toast("PDF baixado — anexe manualmente no WhatsApp"); window.open("https://wa.me/", "_blank"); }
+}
+document.getElementById("btnPdfDetalheModal").addEventListener("click", ()=>{
+  const r = montarPdfDetalhe(); if(!r) return;
+  r.doc.save(r.nomeArquivo); toast("📄 PDF do detalhe baixado");
+});
+document.getElementById("btnPdfDetalheModalWhats").addEventListener("click", ()=>{ compartilharPdfDetalhe(); });
+
 document.getElementById("btnPdfHeat").addEventListener("click", ()=>{
   const r = montarPdfHeat(); if(!r) return;
   r.doc.save(r.nomeArquivo); toast("📄 PDF do Heat Map baixado");
@@ -3941,7 +4048,7 @@ function gerarImagemDetalheSkillit(){
 }
 
 document.getElementById("btnEnviarDetalheSkillitWhats").addEventListener("click", ()=>{
-  if(!ultimoDetalheSkillit){ toast("Nenhum dado pra enviar"); return; }
+  if(!ultimoDetalheSkillit){ compartilharPdfDetalhe(); return; }
   gerarImagemDetalheSkillit();
   document.getElementById("modalDetalheSkillitImagem").classList.add("open");
 });
