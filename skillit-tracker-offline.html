@@ -972,6 +972,13 @@ canvas.chart{width:100%; height:180px;}
       Se isto estiver errado, a Skillit e o Elefante "andam" 1 posição a cada virada. Na dúvida, recalibre depois de uma virada: o app compara e diz qual é o certo. Quando a OPRE vira, o app compara cada OPRE com a mais recente já registrada: queda grande (ex.: 998 → 002) = nova volta; queda pequena = carro registrado atrasado (não mexe na contagem). Quando não dá pra ter certeza, o app pergunta na hora de salvar. Use o botão abaixo só se a contagem errar.
     </p>
     <p id="opreCicloInfo" style="font-size:12.5px; font-weight:600; color:var(--text);">—</p>
+    <label style="font-size:12px; font-weight:700; color:var(--text-soft); display:block; margin-top:8px;">Ritmo da linha (carros por hora)</label>
+    <p id="ritmoInfo" style="font-size:12px; color:var(--text); margin:4px 0;"></p>
+    <div class="row">
+      <input type="number" id="inpRitmo" inputmode="numeric" placeholder="Automático" min="0" step="1">
+      <button class="btn btn-outline btn-sm" id="btnSalvarRitmo">Salvar</button>
+    </div>
+    <p style="font-size:11px; color:var(--text-soft); margin:4px 0 10px;">Deixe vazio para o app aprender sozinho com os registros. Com o ritmo, o app sabe pelo horário se a numeração virou — sem precisar perguntar.</p>
     <button class="btn btn-outline btn-sm" id="btnResetarCiclo" style="width:100%;">Resetar contagem de voltas</button>
   </div>
 
@@ -1440,6 +1447,46 @@ function referenciaGlobal(){
   return globalDe(c.voltas || 0, c.ultimaOpre);
 }
 
+// ---------- RITMO DA LINHA (para saber quantos carros passaram desde o último registro) ----------
+// Minutos de produção entre dois instantes, pela grade de turnos (seg-sex 06-15 / 15-23:45, sáb 06-12 / 12-18).
+function minutosProdutivos(t1, t2){
+  if(!t1 || !t2 || t2 <= t1) return 0;
+  t2 = Math.min(t2, t1 + 21*86400000);           // no máximo 3 semanas
+  let m = 0;
+  for(let x = t1; x < t2; x += 5*60000){ if(turnoAtual(new Date(x)) !== "Fora de Turno") m += 5; }
+  return m;
+}
+let _ritmoCache = { chave:null, valor:null };
+// Carros por hora de produção: usa o valor digitado em Cadastros; se não houver, aprende com os registros.
+function ritmoLinha(){
+  if(Number(state.ritmoManual) > 0) return { cph: Number(state.ritmoManual), origem:"manual", amostras:0 };
+  const regs = state.retrabalhos.filter(r=>typeof r.opreGlobal === "number" && r.ts);
+  const chave = regs.length + ":" + (regs[0] ? regs[0].ts : 0);
+  if(_ritmoCache.chave === chave) return _ritmoCache.valor;
+  const ord = regs.slice().sort((a,b)=>a.ts-b.ts);
+  const amostras = [];
+  for(let i=1;i<ord.length;i++){
+    const dg = ord[i].opreGlobal - ord[i-1].opreGlobal;
+    const h = minutosProdutivos(ord[i-1].ts, ord[i].ts) / 60;
+    if(h >= 0.33 && h <= 6 && dg > 0 && dg < cicloOpre()) amostras.push(dg / h);
+  }
+  let valor = null;
+  if(amostras.length >= 3){
+    amostras.sort((a,b)=>a-b);
+    valor = { cph: amostras[Math.floor(amostras.length/2)], origem:"aprendido", amostras: amostras.length };
+  }
+  _ritmoCache = { chave, valor };
+  return valor;
+}
+// Quantos carros a linha deve ter andado desde o último registro (null se não dá pra estimar)
+function avancoEstimado(){
+  const ts = state.opreCiclo && state.opreCiclo.ultimoTs;
+  const r = ritmoLinha();
+  if(!ts || !r) return null;
+  const h = minutosProdutivos(ts, Date.now()) / 60;
+  return { carros: Math.round(h * r.cph), horas: h, cph: r.cph };
+}
+
 // Analisa uma OPRE sem gravar nada.
 // F = interpretação "carro novo" (a linha andou dF carros desde a OPRE mais recente)
 // B = interpretação "carro antigo registrado atrasado" (dB carros antes da mais recente)
@@ -1461,10 +1508,34 @@ function analisarOpre(opreNum){
   const ultimoTs = state.opreCiclo.ultimoTs;
   const horas = ultimoTs ? (Date.now() - ultimoTs) / 3600000 : 0;
   const tipoF = voltaDoGlobal(F) > vRef ? "novaVolta" : "avanco";
+  const tipoDe = g => g < ref ? "atrasado" : (voltaDoGlobal(g) > vRef ? "novaVolta" : "avanco");
+
+  // 1º) Pelo HORÁRIO: escolhe a volta que mais combina com quantos carros a linha andou desde o último registro.
+  const est = avancoEstimado();
+  if(est && est.horas > 0.25){
+    const C = cicloOpre();
+    // opções em volta da estimativa (cobre até semanas sem registro)
+    const kCentro = Math.round((est.carros - dF) / C);
+    const cands = [];
+    for(let k = Math.max(-1, kCentro - 2); k <= kCentro + 2; k++){ const g = F + k*C; if(g >= 1) cands.push(g); }
+    const ordenados = cands.map(g => ({ g, erro: Math.abs((g - ref) - est.carros) })).sort((a,b)=>a.erro-b.erro);
+    const melhor = ordenados[0], segundo = ordenados[1];
+    // confiável quando a melhor opção está bem mais perto que a segunda
+    if(melhor && segundo && melhor.erro < C*0.35 && segundo.erro - melhor.erro > C*0.3){
+      const g = melhor.g;
+      return { global:g, tipo:tipoDe(g), ambiguo:false, alternativa:null, dF:g-ref, dB:ref-g, horas, estimado:est.carros, voltasPuladas: Math.max(0, voltaDoGlobal(g) - vRef) };
+    }
+    // horário não decide sozinho (muito tempo sem registro): as duas opções mais prováveis vão para o operador conferir
+    if(melhor && segundo && est.horas > 4){
+      return { global:melhor.g, tipo:"ambiguo", ambiguo:true, alternativa:segundo.g, dF, dB, horas, estimado:est.carros };
+    }
+  }
+
+  // 2º) Sem horário confiável: regra pelos números (como antes)
   if(dF < 500 || B < 1) return { global:F, tipo:tipoF, ambiguo:false, alternativa:null, dF, dB, horas };
   if(dB <= LIMIAR_ATRASO && horas <= HORAS_AMBIGUO) return { global:B, tipo:"atrasado", ambiguo:false, alternativa:null, dF, dB, horas };
   // ambíguo: padrão sugerido = carro novo (F); alternativa = atrasado (B)
-  return { global:F, tipo:"ambiguo", ambiguo:true, alternativa:B, dF, dB, horas };
+  return { global:F, tipo:"ambiguo", ambiguo:true, alternativa:B, dF, dB, horas, estimado: est ? est.carros : null };
 }
 
 // Grava a referência só se a OPRE for a mais adiantada já vista (nunca anda para trás)
@@ -1714,8 +1785,8 @@ function updateSkillitPreview(){
   let msg = "";
   if(opreValida(n)){
     const a = analisarOpre(n);
-    if(a.tipo === "novaVolta") msg = `🔄 Numeração virou (999→${opreMin()===0?"000":"001"}) — cálculo já considera a nova volta.`;
-    else if(a.ambiguo) msg = `❓ Não dá pra saber se é carro novo (+${a.dF}) ou antigo atrasado (−${a.dB}) — ao salvar, o app vai perguntar.`;
+    if(a.tipo === "novaVolta") msg = `🔄 Numeração virou (999→${opreMin()===0?"000":"001"})${a.voltasPuladas>1 ? " "+a.voltasPuladas+" vezes" : ""} — cálculo já considera${a.estimado ? " (pelo horário: ~"+a.estimado+" carros desde o último registro)" : ""}.`;
+    else if(a.ambiguo) msg = `❓ Faz tempo desde o último registro — ao salvar, o app vai pedir pra você conferir a Skillit física entre duas opções.`;
     else if(a.tipo === "atrasado") msg = "↩️ OPRE anterior à última registrada — tratada como carro registrado atrasado.";
   }
   const ts = state.opreCiclo && state.opreCiclo.ultimoTs;
@@ -1751,13 +1822,17 @@ document.getElementById("btnSalvarRetrabalho").addEventListener("click", ()=>{
   const analise = analisarOpre(opreNum);
   let opreGlobal = analise.global;
   if(analise.ambiguo){
+    // Pergunta que dá pra CONFERIR NA LINHA: qual Skillit está de fato embaixo deste carro?
+    const skA = skillitDoGlobal(analise.global), elA = elefanteDoGlobal(analise.global);
+    const skB = skillitDoGlobal(analise.alternativa), elB = elefanteDoGlobal(analise.alternativa);
     const ult = String(state.opreCiclo.ultimaOpre).padStart(3,"0");
-    const tempo = analise.horas > HORAS_AMBIGUO ? ` (há ${Math.round(analise.horas)} h)` : "";
-    const novo = confirm(
-      `Última OPRE registrada: ${ult}${tempo}\nOPRE digitada: ${String(opreNum).padStart(3,"0")}\n\n` +
-      `Este é um carro NOVO? (a linha andou ${analise.dF} carros desde o último registro)\n\n` +
-      `OK = carro NOVO\nCancelar = carro ANTIGO registrado atrasado (${analise.dB} carros antes)`);
-    if(!novo) opreGlobal = analise.alternativa;
+    const ehA = confirm(
+      `⚠️ Faz tempo desde o último registro (OPRE ${ult}) e o app não tem certeza se a numeração virou.\n\n` +
+      `CONFIRA NA LINHA a Skillit deste carro (OPRE ${String(opreNum).padStart(3,"0")}):\n\n` +
+      `OK = Skillit ${skA}  (Elefante ${elA})\n` +
+      `Cancelar = Skillit ${skB}  (Elefante ${elB})\n\n` +
+      `Se não for nenhuma das duas, salve e refaça a calibração em ⚙️ Cadastros.`);
+    if(!ehA) opreGlobal = analise.alternativa;
   }
   avancarReferencia(opreGlobal, opreNum);
   const sk = skillitDoGlobal(opreGlobal);
@@ -1940,6 +2015,15 @@ function renderSelectsCalibracao(){
       : "Ainda nenhuma OPRE registrada — a volta será detectada automaticamente.") + `  ·  Numeração: ${rotuloFaixaOpre()} (${cicloOpre()} carros por volta)`;
   }
   document.querySelectorAll("#chipFaixaOpre .chip").forEach(ch=>ch.classList.toggle("active", Number(ch.dataset.min) === opreMin()));
+  const ri = document.getElementById("ritmoInfo");
+  if(ri){
+    const r = ritmoLinha();
+    ri.textContent = !r ? "Ainda aprendendo (precisa de alguns registros no mesmo turno). Até lá, o app usa a regra pelos números."
+      : r.origem === "manual" ? `Usando ${r.cph} carros/hora (digitado).`
+      : `Aprendido: ~${Math.round(r.cph)} carros/hora (${r.amostras} medições).`;
+  }
+  const inpR = document.getElementById("inpRitmo");
+  if(inpR && document.activeElement !== inpR) inpR.value = Number(state.ritmoManual) > 0 ? state.ritmoManual : "";
 }
 
 document.getElementById("btnSalvarCalibracao").addEventListener("click", ()=>{
@@ -1969,6 +2053,12 @@ document.getElementById("btnSalvarCalibracao").addEventListener("click", ()=>{
   else toast("Calibração salva");
 });
 
+document.getElementById("btnSalvarRitmo").addEventListener("click", ()=>{
+  const v = Number(document.getElementById("inpRitmo").value);
+  state.ritmoManual = v > 0 ? v : null;
+  persistConfig();
+  toast(v > 0 ? `Ritmo: ${v} carros/hora` : "Ritmo automático (aprendido dos registros)");
+});
 document.getElementById("chipFaixaOpre").addEventListener("click", (e)=>{
   const ch = e.target.closest(".chip"); if(!ch) return;
   const novo = Number(ch.dataset.min);
@@ -3211,6 +3301,7 @@ function montarBackup(){
     opreCiclo: state.opreCiclo,
     cadastroEm: state.cadastroEm || null,
     opreMin: opreMin(),
+    ritmoManual: state.ritmoManual || null,
     retrabalhos: state.retrabalhos,
     padrao: getPadrao()
   };
@@ -3250,6 +3341,7 @@ function aplicarBackup(backup){
       if(backup.limiteAlerta) state.limiteAlerta = backup.limiteAlerta;
       if(backup.calibracao) state.calibracao = backup.calibracao;
       if(backup.opreMin === 0 || backup.opreMin === 1) state.opreMin = backup.opreMin;
+      if(backup.ritmoManual !== undefined) state.ritmoManual = backup.ritmoManual;
       if(backup.opreCiclo) state.opreCiclo = backup.opreCiclo;
       if(backup.padrao){ try{ localStorage.setItem(PADRAO_KEY, JSON.stringify(backup.padrao)); }catch(e){} }
       if(Array.isArray(backup.retrabalhos)){
@@ -4324,6 +4416,7 @@ document.getElementById("inpAtualizarDados").addEventListener("change", (e)=>{
         if(dados.limiteAlerta) state.limiteAlerta = dados.limiteAlerta;
         if(dados.calibracao) state.calibracao = dados.calibracao;
         if(dados.opreMin === 0 || dados.opreMin === 1) state.opreMin = dados.opreMin;
+        if(dados.ritmoManual !== undefined) state.ritmoManual = dados.ritmoManual;
         if(calibMudou && dados.opreCiclo) state.opreCiclo = dados.opreCiclo;
         if(dados.padrao){ try{ localStorage.setItem(PADRAO_KEY, JSON.stringify(dados.padrao)); }catch(e){} }
         state.cadastroEm = Number(dados.cadastroEm) || tsArq || Date.now();
