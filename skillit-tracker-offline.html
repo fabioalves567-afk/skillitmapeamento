@@ -3670,20 +3670,72 @@ function montarPdfHeat(){
     pd.ctx.textAlign = "left";
   }
 
-  // ---------- REGISTROS ----------
+  // ---------- OCORRÊNCIAS POR SKILLIT (ou por Elefante) ----------
+  // Um bloco por item, do mais crítico para o menos: resumo + tabela com cada ocorrência.
   const LIM_REG = 300;
-  const regsOrd = [...d.registros].sort((a,b)=>(b.ts||0)-(a.ts||0));
-  const linhasReg = regsOrd.slice(0, LIM_REG).map(r=>[r.dataBR && r.dataBR !== "x" ? r.dataBR : r.data.split("-").reverse().join("/"), (r.hora||"").slice(0,5), r.opre, r.skillit, r.elefante || "—", r.componente || (r.foraDoElefante ? "Fora do Elefante" : "—"), r.lado || "—", r.defeito || "—", r.turno || "—"]);
-  const colsReg = [{t:"Data",p:10},{t:"Hora",p:6},{t:"OPRE",p:6},{t:"Skillit",p:6},{t:"Elef.",p:6},{t:"Componente",p:18},{t:"Lado",p:15},{t:"Defeito",p:19},{t:"Turno",p:9}];
-  const porPagReg = Math.floor((1123 - 150 - 70) / 24) - 1;
-  const fatReg = [];
-  for(let i=0;i<linhasReg.length;i+=porPagReg) fatReg.push(linhasReg.slice(i,i+porPagReg));
-  if(!fatReg.length) fatReg.push([]);
-  fatReg.forEach((fatia,fi)=>{
-    const p = nova(`Registros do filtro${fi?" (continuação)":""}`, "Registros");
-    const tit = regsOrd.length > LIM_REG ? `Últimos ${LIM_REG} de ${regsOrd.length} registros (lista completa no CSV)` : `${regsOrd.length} registro(s) — mais recentes primeiro`;
-    tabelaPdfCols(p.ctx, 36, 150, 722, fi ? "" : tit, colsReg, fatia.length ? fatia : [["—","","","","","Sem registros no filtro","","",""]]);
+  const LIM_BLOCOS = d.modo === "elefante" ? 30 : 999; // Skillit: todas · Elefante: as 30 mais críticas
+  const grupos = rankingTodo.slice(0, LIM_BLOCOS).map(([item,q])=>({ item, q, regs: d.registros.filter(r=>String(r[d.campo])===item).sort((a,b)=>(b.ts||0)-(a.ts||0)) }));
+  const colsOc = [{t:"Data",p:11},{t:"Hora",p:7},{t:"OPRE",p:7},{t:d.modo==="elefante"?"Skillit":"Elefante",p:8},{t:"Componente",p:19},{t:"Lado",p:17},{t:"Defeito",p:20},{t:"Turno",p:13}];
+  const linhaOc = r=>[r.dataBR && r.dataBR !== "x" ? r.dataBR : String(r.data).split("-").reverse().join("/"), (r.hora||"").slice(0,5), r.opre, (d.modo==="elefante" ? r.skillit : r.elefante) || "—", r.componente || (r.foraDoElefante ? "Fora do Elefante" : "—"), r.lado || "—", r.defeito || "—", r.turno || "—"];
+  const resumoCampo = (regs, campo, n)=> Object.entries(contarPor(campo, regs)).sort((a,b)=>b[1]-a[1]).slice(0,n).map(([k,v])=>`${k} (${v})`).join("  ·  ") || "—";
+  const LIM_Y = 1123 - 60;
+  let po = null, yo = 0, usados = 0, cortou = false;
+  const novaOc = ()=>{ po = nova(`Ocorrências por ${d.rotulo}`, `Ocorrências por ${d.rotulo}`); yo = 146; };
+  if(!grupos.length){
+    novaOc();
+    po.ctx.fillStyle = "#94a0bd"; po.ctx.font = "13px Segoe UI, sans-serif"; po.ctx.textAlign = "left";
+    po.ctx.fillText("Sem ocorrências no filtro selecionado.", 36, 170);
+  }
+  grupos.forEach((g, gi)=>{
+    if(usados >= LIM_REG){ cortou = true; return; }
+    const c = classeHeat(g.q);
+    // cabeçalho do bloco (faixa + 3 linhas de resumo) precisa de ~120px + pelo menos 2 linhas de tabela
+    if(!po || yo + 120 + 24*3 > LIM_Y) novaOc();
+    let ctx2 = po.ctx;
+    ctx2.fillStyle = "#001e50"; roundRectPath(ctx2, 36, yo, 722, 34, 8); ctx2.fill();
+    ctx2.fillStyle = c.cor; roundRectPath(ctx2, 36, yo, 10, 34, 4); ctx2.fill();
+    ctx2.fillStyle = "#ffffff"; ctx2.font = "bold 16px Segoe UI, sans-serif"; ctx2.textAlign = "left";
+    ctx2.fillText(`${gi+1}º  ${d.rotulo} ${g.item}`, 56, yo + 23);
+    ctx2.textAlign = "right"; ctx2.font = "bold 13px Segoe UI, sans-serif";
+    ctx2.fillText(`${g.q} ocorrência${g.q!==1?"s":""}  ·  ${(g.q/heatDias).toFixed(heatDias>1?1:0)}/dia`, 740 - 96, yo + 22);
+    ctx2.fillStyle = c.cor; roundRectPath(ctx2, 740 - 86, yo + 7, 80, 20, 5); ctx2.fill();
+    ctx2.fillStyle = c.txt; ctx2.textAlign = "center"; ctx2.font = "bold 11px Segoe UI, sans-serif";
+    ctx2.fillText(c.nome, 740 - 46, yo + 21);
+    ctx2.textAlign = "left";
+    yo += 34;
+    ctx2.fillStyle = "#ffffff"; ctx2.fillRect(36, yo, 722, 62);
+    const linhaRes = (rot, txt, yy)=>{ ctx2.fillStyle = "#5a6072"; ctx2.font = "bold 10.5px Segoe UI, sans-serif"; ctx2.fillText(rot, 46, yy); ctx2.fillStyle = "#1a1a2e"; ctx2.font = "11px Segoe UI, sans-serif"; ctx2.fillText(cortaTexto(ctx2, txt, 600), 140, yy); };
+    linhaRes("COMPONENTES", resumoCampo(g.regs, "componente", 4), yo + 18);
+    linhaRes("LADOS", resumoCampo(g.regs, "lado", 5), yo + 36);
+    linhaRes("DEFEITOS", resumoCampo(g.regs, "defeito", 4), yo + 54);
+    yo += 70;
+    // tabela das ocorrências deste item, quebrando página quando precisar
+    let resto = g.regs.slice(0, LIM_REG - usados);
+    if(resto.length < g.regs.length) cortou = true;
+    let primeira = true;
+    while(resto.length){
+      const cabem = Math.max(1, Math.floor((LIM_Y - yo) / 24) - 1);
+      const fatia = resto.slice(0, cabem);
+      yo = tabelaPdfCols(po.ctx, 36, yo, 722, "", colsOc, fatia.map(linhaOc));
+      usados += fatia.length;
+      resto = resto.slice(fatia.length);
+      if(resto.length){
+        novaOc();
+        po.ctx.fillStyle = "#1a1a2e"; po.ctx.font = "bold 13px Segoe UI, sans-serif"; po.ctx.textAlign = "left";
+        po.ctx.fillText(`${d.rotulo} ${g.item} (continuação)`, 36, yo + 4); yo += 12;
+      }
+      primeira = false;
+    }
+    yo += 26;
   });
+  if((cortou || rankingTodo.length > LIM_BLOCOS) && po){
+    if(yo + 30 > LIM_Y) novaOc();
+    po.ctx.fillStyle = "#d50000"; po.ctx.font = "bold 12px Segoe UI, sans-serif"; po.ctx.textAlign = "left";
+    const txtLim = rankingTodo.length > LIM_BLOCOS
+      ? `Mostrando os ${Math.min(LIM_BLOCOS, grupos.length)} ${d.rotulo}s mais críticos de ${rankingTodo.length}. A lista completa está no CSV (aba Relatórios).`
+      : `PDF limitado às ${LIM_REG} ocorrências mais críticas de ${d.registros.length}. A lista completa está no CSV (aba Relatórios).`;
+    po.ctx.fillText(txtLim, 36, yo);
+  }
 
   // rodapés + montagem em JPEG
   paginas.forEach((item,i)=>{
